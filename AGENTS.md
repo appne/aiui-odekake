@@ -6,7 +6,9 @@ user's request. Voice launch name: "odekake".
 Agent ID: 39389b0b6c2647648ca84645f2aa0cae (Studio Version 1.0.15;
 package 39389b0b6c2647648ca84645f2aa0cae-1796108415971.aix,
 39.41 KB, odk-b14; Studio update done 2026-12-01,
-on-device build number not yet verified. NOTE: at the start
+on-device verified 2026-12-01: the combo footer shows
+odk-b14 and the startup combo map opens on the +10 min
+forecast, as specified. NOTE: at the start
 of the b14 Studio update the editor was found still holding
 the odk-b12 page — the 2026-11-27 b13 editor replacement had
 not stuck — so the full b12 -> b14 diff (23 hunks) was applied
