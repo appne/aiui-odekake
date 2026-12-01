@@ -3,7 +3,17 @@
 Combined going-out agent for Rokid Glasses: zaisen (Keihan train
 positions) + rain radar in one page, built 2026-11-17 at the
 user's request. Voice launch name: "odekake".
-Agent ID: 39389b0b6c2647648ca84645f2aa0cae (Studio Version 1.0.13;
+Agent ID: 39389b0b6c2647648ca84645f2aa0cae (Studio Version 1.0.15;
+package 39389b0b6c2647648ca84645f2aa0cae-1796108415971.aix,
+39.41 KB, odk-b14; Studio update done 2026-12-01,
+on-device build number not yet verified. NOTE: at the start
+of the b14 Studio update the editor was found still holding
+the odk-b12 page — the 2026-11-27 b13 editor replacement had
+not stuck — so the full b12 -> b14 diff (23 hunks) was applied
+via AIUI CODING and verified in the editor (both b14 markers
+present, zero _tapSnap/_lastTapAt/revertTap remnants). The
+nominal b13 line below is therefore doubtful as a Studio
+fact: Studio Version 1.0.13;
 package 39389b0b6c2647648ca84645f2aa0cae-1795747416171.aix,
 39.16 KB, odk-b13; Studio update done 2026-11-27,
 on-device build number not yet verified. odk-b12:
