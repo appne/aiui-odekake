@@ -40,7 +40,20 @@ reloads the current mode).
 
 ## Build / maintenance
 
-- Current build: **odk-b13** (assembled from zai-b44 + rdr-b13).
+- Current build: **odk-b14** (assembled from zai-b44 + rdr-b13).
+  odk-b14 (2026-12-01, user request): the combo footer now
+  appends the odekake build (this.data.build) at the .foot
+  position, matching where zaisen mode shows its build — the
+  wearer reported no build visible in combo, which also left
+  the live build unverifiable in the default mode. No engine
+  change. The same report said the startup combo map was not
+  on the +10 frame; a Node simulation of the shipped b13 page
+  (real script, stubbed wx/navigator, listener-shaped meta)
+  shows the +10 default working in both home and here modes,
+  so the likely cause was the glasses still running odk-b12
+  (the b13 package had never been device-verified). With the
+  build visible in combo, the live build is now checkable at
+  a glance.
   odk-b13 (2026-11-27, user requests): (1) the tap ->
   swipe mode switch is removed (fireTap no longer
   snapshots, revertTap is gone); the opposite-swipe pair

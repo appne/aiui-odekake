@@ -310,7 +310,7 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 """
 
 SHELL_FIELDS = """  data: {
-    build: 'odk-b13',
+    build: 'odk-b14',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -408,7 +408,10 @@ SHELL_METHODS = """  // ---- odekake shell ----
       // The footer sits in the .foot element (odk-b9, as in
       // zai-b42); the '' slots below the single lines collapse
       // via their bound classes, so nothing pushes it down.
-      const footText = [this.zClockText, this.zFootText].filter(Boolean).join(' ');
+      // odk-b14 (user request 2026-12-01): the combo footer
+      // also carries the odekake build, at the same .foot
+      // position where zaisen mode shows its build.
+      const footText = [this.zClockText, this.zFootText, this.data.build].filter(Boolean).join(' ');
       for (let k = 0; k < 14 && k < rs.lines.length; k++) patch['L' + k] = rs.lines[k];
       patch.foot = footText;
       patch.status = this.rComboStatusText;
