@@ -52,7 +52,16 @@ reloads the current mode).
 
 ## Build / maintenance
 
-- Current build: **odk-b14** (assembled from zai-b44 + rdr-b13).
+- Current build: **odk-b15** (assembled from zai-b44 + rdr-b14).
+  odk-b15 (2026-12-02, user request): the rdr-b14
+  reachability probes are ported in — while the radar
+  frames are not ready, the radar status (combo and
+  radar modes) appends the staged probe result
+  (' iPhone:OK PC:NG'), so a dead leg (phone relay /
+  public internet vs Tailscale / listener) is visible
+  at a glance instead of an undifferentiated 作成中.
+  The shell also restarts the probes when rEnsureFresh
+  re-requests, and rStopTimers clears the probe timer.
   odk-b14 (2026-12-01, user request): the combo footer now
   appends the odekake build (this.data.build) at the .foot
   position, matching where zaisen mode shows its build — the

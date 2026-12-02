@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Assemble the odekake AIUI page from the zaisen (zai-b44) and
-radar (rdr-b13) pages.
+radar (rdr-b14) pages.
 
 Odekake is a combined agent: it embeds both engines in one page
 and switches between combo / zaisen / radar display modes. The
@@ -176,6 +176,10 @@ assert z_members.endswith(','), 'zaisen members should end with a comma'
 
 # ---------------------------------------------------------------- radar
 R_METHODS = [
+    ('startProbes', 'rStartProbes'),
+    ('runProbes', 'rRunProbes'),
+    ('probeText', 'rProbeText'),
+    ('refreshWait', 'rRefreshWait'),
     ('postOpenPing', 'rPostOpenPing'),
     ('pollHomeFresh', 'rPollHomeFresh'),
     ('pollHereBase', 'rPollHereBase'),
@@ -191,6 +195,11 @@ R_METHODS = [
     ('onLoad', 'rOnLoad'),
 ]
 R_FIELDS = [
+    ('_probeTimer', 'rProbeTimer'),
+    ('_probeStopAt', 'rProbeStopAt'),
+    ('_probeShown', 'rProbeShown'),
+    ('_probePub', 'rProbePub'),
+    ('_probePc', 'rProbePc'),
     ('_hereBaseReady', 'rHereBaseReady'),
     ('_lastFrameSrc', 'rLastFrameSrc'),
     ('_homeTimer', 'rHomeTimer'),
@@ -230,15 +239,15 @@ r_obj = must_replace(r_obj,
     "    this.setData({ status: '再読込中…', hint: 'もう一度バック: 終了' });",
     "    this.rStatusText = '再読込中…'; this.rHintText = 'もう一度バック: 終了'; this.rChanged();")
 r_obj = must_replace(r_obj,
-    "        this.setData({ status: v.label + '（更新中…）' });",
-    "        this.rStatusText = v.label + '（更新中…）';\n        this.rChanged();")
+    "        this.setData({ status: v.label + '（更新中…）' + this.rProbeText() });",
+    "        this.rStatusText = v.label + '（更新中…）' + this.rProbeText();\n        this.rChanged();")
 r_obj = must_replace(r_obj,
     "      this.setData({\n"
     "        imgSrc: this.rBase + 'base_' + v.key + '.png' + bust,\n"
-    "        status: v.label + ' の地図（作成中…）'\n"
+    "        status: v.label + ' の地図（作成中…）' + this.rProbeText()\n"
     "      });",
     "      this.rImgSrc = this.rBase + 'base_' + v.key + '.png' + bust;\n"
-    "      this.rStatusText = v.label + ' の地図（作成中…）';\n"
+    "      this.rStatusText = v.label + ' の地図（作成中…）' + this.rProbeText();\n"
     "      this.rChanged();")
 r_obj = must_replace(r_obj,
     "    this.setData({\n"
@@ -296,7 +305,7 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 // passes through (exit); otherwise it reloads the current
 // mode (both engines in combo).
 // ASSEMBLED by tools/merge.py from aiui-zaisen (zai-b41) and
-// aiui-radar (rdr-b12): engine identifiers are prefixed (z*/r*)
+// aiui-radar (rdr-b14): engine identifiers are prefixed (z*/r*)
 // and their setData calls write display buffers that
 // syncDisplay() composes per mode. Port fixes by editing the
 // source agent and re-running the merge script.
@@ -310,7 +319,7 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 """
 
 SHELL_FIELDS = """  data: {
-    build: 'odk-b14',
+    build: 'odk-b15',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -379,6 +388,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
     if (this.rHomeTimer) { clearTimeout(this.rHomeTimer); this.rHomeTimer = null; }
     if (this.rPollTimer) { clearTimeout(this.rPollTimer); this.rPollTimer = null; }
     if (this.rBaseTimer) { clearTimeout(this.rBaseTimer); this.rBaseTimer = null; }
+    if (this.rProbeTimer) { clearTimeout(this.rProbeTimer); this.rProbeTimer = null; }
   },
   clearTapArm() {
     if (this._tapTimer) { clearTimeout(this._tapTimer); this._tapTimer = null; }
@@ -511,12 +521,12 @@ SHELL_METHODS = """  // ---- odekake shell ----
     const ready = this.rMode === 'home' ? this.rHomeReady : this.rHereReady;
     if (!ready) {
       if (this.rComboLastSrc) {
-        this.rComboStatusText = label + '（更新中…）';
+        this.rComboStatusText = label + '（更新中…）' + this.rProbeText();
         return;
       }
       const bust = this.rMode === 'here' && this.rBasesAt ? ('?v=' + this.rBasesAt) : '';
       this.rComboImgSrc = this.rBase + 'base_' + key + '.png' + bust;
-      this.rComboStatusText = label + ' の地図（作成中…）';
+      this.rComboStatusText = label + ' の地図（作成中…）' + this.rProbeText();
       return;
     }
     const suffix = f.off ? ('_p' + f.off) : '';
@@ -581,6 +591,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
     const nowS = Math.floor(Date.now() / 1000);
     if (nowS - this.rLastReqAtS < 600) return;
     this.rLastReqAtS = nowS;
+    this.rStartProbes();
     this.rPostOpenPing();
     if (!this.rHomeReady) this.rPollHomeFresh();
     if (this.rHereLat != null && this.rHereLon != null) {
