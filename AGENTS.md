@@ -116,9 +116,17 @@ reloads the current mode).
   to GitHub for index.ink (the import route beats
   AIUI Coding regeneration for large files), and the
   PNGs match radar's (base_wide byte-identical,
-  base_home a pixel-identical re-encode). Device
-  verification pending the user's resource push
-  (same round as rdr-b17).
+  base_home a pixel-identical re-encode).
+  DEVICE-VERIFIED 2026-12-06 (daemon self-drive):
+  combo footer shows odk-b20; combo here wide +10
+  painted seconds after open; BACK reload fetched
+  widehere_p10.png (the b18 PNG interim) ~2 s after
+  the BACK and re-probed location (centre station
+  followed to Shimizu-Gojo); Shortcut x2 reached
+  radar mode showing here +10. The /assets/ base
+  stage flashed past on the warm listener cache;
+  the bundled-PNG render itself is proven by the
+  frames flow and the .aix contents.
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:
