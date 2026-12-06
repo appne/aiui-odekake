@@ -127,6 +127,30 @@ reloads the current mode).
   stage flashed past on the warm listener cache;
   the bundled-PNG render itself is proven by the
   frames flow and the .aix contents.
+  odk-b21 (2026-12-06, user request): hourly weather
+  strip in the combo, below the radar — a second
+  canvas (cv2, 448x204) drawn from JSON: two rows of
+  six cells (hour / vector weather icon / precipitation
+  probability with the cell background filled
+  horizontally in proportion, outlined text on top /
+  temperature). Top row = the current hour + 5;
+  bottom row = today 18:00-23:00 fixed (commute home).
+  Data: the listener's POST /wx/hourly fetches
+  Open-Meteo hourly (JMA publishes no hourly pops /
+  temps) with a 10 min cache and returns compact
+  {lt,t,p,c} hours; the page fetches it from
+  rComboView (guarded: busy / 10 min fresh / centre
+  known) and draws outlined text (8-offset black
+  passes, the listener-label technique). The combo
+  scroll height gains 212 px while the strip is
+  shown; the tap still steps half a screen (169 px)
+  and wraps at the bottom — the user may retune the
+  tap stops after seeing it on device. Fetch failure
+  leaves the strip hidden and the combo unchanged.
+  Stub-sim verified (fetch guard, cell picking incl.
+  the fixed 18-23 row, bar widths 60%/30%, scroll
+  delta +212, tap walk/wrap, failure path). Studio
+  update + device verification pending.
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:

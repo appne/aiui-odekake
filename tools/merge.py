@@ -374,7 +374,7 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 """
 
 SHELL_FIELDS = """  data: {
-    build: 'odk-b20',
+    build: 'odk-b21',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -389,6 +389,7 @@ SHELL_FIELDS = """  data: {
     imgSrc: '',
     imgClass: 'radar',
     cvClass: 'cv gone2',
+    wxClass: 'cv2 gone2',
     svTop: 0
   },
   // ---- odekake shell state ----
@@ -418,6 +419,16 @@ SHELL_FIELDS = """  data: {
   // combo (canvas or PNG). Until then the combo's Kyoto
   // stage paints the embedded wide base map instead.
   _cRealPainted: false,
+  // odk-b21: hourly weather strip state (combo only). The
+  // listener fetches Open-Meteo (10 min cache there); the
+  // strip is drawn on the second canvas from the compact
+  // hours array. _wxShown drives the wxClass binding and
+  // the combo scroll height.
+  _wxHours: null,
+  _wxAt: 0,
+  _wxBusy: false,
+  _wxShown: false,
+  _wxCtx: null,
   rLastReqAtS: 0,
   // ---- display buffers (engines write, syncDisplay reads) ----
   zCenter: 4,
@@ -474,7 +485,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
   // view. In radar mode svTopVal points at the radar block,
   // so the '' zaisen slots above it are scrolled past.
   syncDisplay() {
-    const patch = { head: '', status: '', hint: '', imgSrc: '', foot: '', svTop: this.svTopVal, imgClass: 'radar', cvClass: 'cv gone2' };
+    const patch = { head: '', status: '', hint: '', imgSrc: '', foot: '', svTop: this.svTopVal, imgClass: 'radar', cvClass: 'cv gone2', wxClass: 'cv2 gone2' };
     for (let k = 0; k < 14; k++) patch['L' + k] = '';
     if (this._oMode === 'zaisen') {
       patch.head = this.zHeadText;
@@ -503,6 +514,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
       patch.hint = 'タップ: 移動 / スワイプ: 予測 / 往復: モード切替';
       patch.imgSrc = this.rComboImgSrc;
       if (this.rComboCanvasOn) { patch.cvClass = 'cv'; patch.imgClass = 'radar gone2'; }
+      patch.wxClass = this._wxShown ? 'cv2' : 'cv2 gone2';
       // odk-b10: measure the composed column so stepScroll
       // can clamp at the content end — the bottom of the
       // radar image must never scroll above the bottom of
@@ -511,7 +523,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
       // 286 + 8 margin. Wrapped rows are estimated from
       // character widths (full-width = font size,
       // half-width = ~0.55x).
-      let hgt = 22 + 22 + 16 + ((patch.imgSrc || this.rComboCanvasOn) ? 294 : 0);
+      let hgt = 22 + 22 + 16 + ((patch.imgSrc || this.rComboCanvasOn) ? 294 : 0) + (this._wxShown ? 212 : 0);
       for (let k = 0; k < 14; k++) if (patch['L' + k]) hgt += 20 * this.estRows(patch['L' + k], 19);
       if (patch.foot) hgt += 3 + 17 * this.estRows(patch.foot, 15);
       this.comboMaxScroll = Math.max(0, hgt - 338);
@@ -612,7 +624,175 @@ SHELL_METHODS = """  // ---- odekake shell ----
       this.stepScroll(true);
     }
   },
+  // ---- hourly weather strip (odk-b21, user request) ----
+  // Combo only: below the radar, two rows of six hourly
+  // cells (hour / icon / precipitation probability with a
+  // proportional background fill / temperature). Top row:
+  // the current hour and the next five. Bottom row: today
+  // 18:00-23:00 fixed (the commute home). Data comes from
+  // the listener's POST /wx/hourly (Open-Meteo, cached
+  // 10 min there); this fetch is guarded the same way, and
+  // rComboView calls it on every combo paint, so it lands
+  // as soon as the here centre is known and stays fresh
+  // while the combo is used. Any failure leaves the strip
+  // hidden and the combo exactly as before.
+  wxFetch() {
+    if (this._wxBusy) return;
+    if (this.rHereLat == null || this.rHereLon == null) return;
+    if (this._wxHours && Date.now() - this._wxAt < 600000) return;
+    this._wxBusy = true;
+    try {
+      wx.request({
+        url: this.rBase.replace('radar/', '') + 'wx/hourly',
+        method: 'POST',
+        header: { 'X-Talk-Token': this.rToken, 'content-type': 'application/json' },
+        data: { lat: this.rHereLat, lon: this.rHereLon },
+        success: (res) => {
+          this._wxBusy = false;
+          try {
+            const d = typeof res.data === 'string' ? JSON.parse(res.data) : res.data;
+            if (d && d.hours && d.hours.length) {
+              this._wxHours = d.hours;
+              this._wxAt = Date.now();
+              this._wxShown = true;
+              this.wxDraw();
+              this.syncDisplay();
+            }
+          } catch (e) {}
+        },
+        fail: () => { this._wxBusy = false; }
+      });
+    } catch (e) { this._wxBusy = false; }
+  },
+  wxText(ctx, s, cx, y, size) {
+    try { ctx.font = size + 'px sans-serif'; } catch (e) {}
+    if (ctx.setFontSize) { try { ctx.setFontSize(size); } catch (e) {} }
+    let w = 0;
+    try { w = ctx.measureText(s).width; } catch (e) {}
+    const x = w ? cx - w / 2 : cx;
+    ctx.fillStyle = '#000000';
+    const offs = [[-1, 0], [1, 0], [0, -1], [0, 1], [-1, -1], [1, -1], [-1, 1], [1, 1]];
+    for (let i = 0; i < offs.length; i++) ctx.fillText(s, x + offs[i][0], y + offs[i][1]);
+    ctx.fillStyle = '#40FF5E';
+    ctx.fillText(s, x, y);
+  },
+  wxCloud(ctx, cx, cy, s) {
+    ctx.beginPath();
+    ctx.arc(cx - 9 * s, cy + 3 * s, 6 * s, 0, Math.PI * 2);
+    ctx.arc(cx, cy - 3 * s, 8 * s, 0, Math.PI * 2);
+    ctx.arc(cx + 9 * s, cy + 3 * s, 6 * s, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.fillRect(cx - 15 * s, cy + 3 * s, 30 * s, 6 * s);
+  },
+  wxIcon(ctx, code, cx, cy) {
+    ctx.fillStyle = '#40FF5E';
+    const sun = (ox, oy, s) => {
+      ctx.beginPath(); ctx.arc(cx + ox, cy + oy, 6 * s, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        ctx.save();
+        ctx.translate(cx + ox, cy + oy);
+        ctx.rotate(a);
+        ctx.fillRect(8 * s, -1 * s, 4 * s, 2 * s);
+        ctx.restore();
+      }
+    };
+    if (code === 0 || code === 1) { sun(0, 0, 1); return; }
+    if (code === 2) { sun(-7, -6, 0.75); this.wxCloud(ctx, cx + 3, cy + 5, 0.85); return; }
+    this.wxCloud(ctx, cx, cy - 2, 1);
+    if (code === 45 || code === 48) {
+      ctx.fillRect(cx - 13, cy + 12, 26, 2);
+      ctx.fillRect(cx - 10, cy + 17, 20, 2);
+      return;
+    }
+    if (code === 95 || code === 96 || code === 99) {
+      ctx.beginPath();
+      ctx.moveTo(cx + 2, cy + 8);
+      ctx.lineTo(cx - 4, cy + 18);
+      ctx.lineTo(cx + 1, cy + 18);
+      ctx.lineTo(cx - 2, cy + 26);
+      ctx.lineTo(cx + 6, cy + 15);
+      ctx.lineTo(cx + 1, cy + 15);
+      ctx.closePath();
+      ctx.fill();
+      return;
+    }
+    const snow = (code >= 71 && code <= 77) || code === 85 || code === 86;
+    for (let i = -1; i <= 1; i++) {
+      const dx = i * 10;
+      if (snow) {
+        ctx.save();
+        ctx.translate(cx + dx, cy + 14);
+        ctx.fillRect(-1, -5, 2, 10);
+        ctx.rotate(Math.PI / 3);
+        ctx.fillRect(-1, -5, 2, 10);
+        ctx.rotate(Math.PI / 3);
+        ctx.fillRect(-1, -5, 2, 10);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.translate(cx + dx, cy + 10);
+        ctx.rotate(0.35);
+        ctx.fillRect(-1, 0, 2, 9);
+        ctx.restore();
+      }
+    }
+  },
+  wxDraw() {
+    if (!this._wxHours) return;
+    let ctx = this._wxCtx;
+    if (!ctx) {
+      try { ctx = wx.createCanvasContext('cv2'); } catch (e) { return; }
+      if (!ctx) return;
+      this._wxCtx = ctx;
+    }
+    const byLt = {};
+    for (let i = 0; i < this._wxHours.length; i++) byLt[this._wxHours[i].lt] = this._wxHours[i];
+    const pad = (n) => (n < 10 ? '0' : '') + n;
+    const keyOf = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours());
+    const now = new Date();
+    const rows = [[], []];
+    for (let i = 0; i < 6; i++) {
+      const d = new Date(now.getTime());
+      d.setHours(d.getHours() + i);
+      rows[0].push(d);
+      const e = new Date(now.getTime());
+      e.setHours(18 + i, 0, 0, 0);
+      rows[1].push(e);
+    }
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 448, 204);
+    ctx.fillStyle = '#0E3316';
+    ctx.fillRect(0, 101, 448, 1);
+    const CW = 448 / 6;
+    for (let r = 0; r < 2; r++) {
+      const y0 = r * 102;
+      for (let c = 0; c < 6; c++) {
+        const d = rows[r][c];
+        const cx = CW * c + CW / 2;
+        const h = byLt[keyOf(d)];
+        this.wxText(ctx, d.getHours() + '時', cx, y0 + 16, 14);
+        if (!h) {
+          this.wxText(ctx, '--', cx, y0 + 71, 13);
+          continue;
+        }
+        this.wxIcon(ctx, h.c, cx, y0 + 36);
+        // Precipitation probability: the cell background
+        // fills horizontally in proportion (user spec),
+        // outlined text on top so it stays readable.
+        ctx.fillStyle = '#0A2A12';
+        ctx.fillRect(CW * c + 2, y0 + 56, CW - 4, 18);
+        if (h.p > 0) {
+          ctx.fillStyle = '#1E9E42';
+          ctx.fillRect(CW * c + 2, y0 + 56, (CW - 4) * Math.min(100, h.p) / 100, 18);
+        }
+        this.wxText(ctx, h.p >= 0 ? (h.p + '%') : '--%', cx, y0 + 70, 13);
+        this.wxText(ctx, h.t + '℃', cx, y0 + 94, 14);
+      }
+    }
+  },
   rComboView() {
+    this.wxFetch();
     const key = this.rMode === 'home' ? 'wide' : 'widehere';
     const label = this.rMode === 'home' ? '京都駅・広域' : '現在地・広域';
     const frames = this.rComboFrames();
@@ -917,6 +1097,7 @@ TEMPLATE = """<page>
     <text class="hint">{{ hint }}</text>
     <image class="{{ imgClass }}" src="{{ imgSrc }}"></image>
     <canvas id="cv" width="448" height="286" class="{{ cvClass }}"></canvas>
+    <canvas id="cv2" width="448" height="204" class="{{ wxClass }}"></canvas>
     </scroll-view>
   </view>
 </page>
@@ -984,6 +1165,12 @@ TEMPLATE = """<page>
 .cv {
   width: 448px;
   height: 286px;
+  margin: 4px 0;
+}
+
+.cv2 {
+  width: 448px;
+  height: 204px;
   margin: 4px 0;
 }
 
