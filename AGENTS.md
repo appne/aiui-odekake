@@ -4,7 +4,12 @@ Combined going-out agent for Rokid Glasses: zaisen (Keihan train
 positions) + rain radar in one page, built 2026-11-17 at the
 user's request. Voice launch name: "odekake".
 Agent ID: 39389b0b6c2647648ca84645f2aa0cae (odk-b16: Studio
-update + device verification pending; previous: Studio Version 1.0.16;
+Version 1.0.18; package
+39389b0b6c2647648ca84645f2aa0cae-1796525729341.aix,
+43.74 KB; Studio repair done and on-device verified
+2026-12-06 — see the odk-b16 entry under Build /
+maintenance for the corruption incident and its
+lessons; previous: Studio Version 1.0.16;
 package 39389b0b6c2647648ca84645f2aa0cae-1796182503679.aix,
 40.11 KB, odk-b15; Studio update done 2026-12-02,
 on-device verified 2026-12-04 (combo footer shows odk-b15;
@@ -81,6 +86,45 @@ reloads the current mode).
   canvas element + .cv/.gone2 styles in the template.
   A failed .z frame falls back to the PNG <image> in
   both modes, as in standalone radar.
+  STUDIO CORRUPTION INCIDENT (2026-12-06): the first
+  b16 Studio update (Version 1.0.17) was applied
+  section-by-section via AIUI CODING, which REGENERATES
+  text instead of copying it; the saved file silently
+  lost small pieces — the rApplyDefaultFrame definition
+  and the rDefPending field (here-mode acceptance threw
+  on every poll, so the combo radar sat at 作成中…),
+  the rOnLoad rEnsureCtx() call, the rStepTime
+  rDefPending reset, the syncDisplay combo-canvas line,
+  and the combo height formula was mangled
+  (22 + 22 * 16 for 22 + 22 + 16). Marker-only
+  verification missed all of it; the device check
+  caught it. A full-file replacement attempt then died
+  on the transfer's size limit, leaving a 268-line
+  fragment as the editor draft. Recovery facts learned:
+  (1) editor drafts are PER-BROWSER — a fresh browser
+  session loads the server's saved project files;
+  (2) AIUI CODING's own report of the file state can be
+  stale (it described the fragment while the editor
+  held the full file) — verify with the editor's own
+  Find/Ctrl+End; (3) the saved .aix "Source package" is
+  a plain ZIP of the project source and can be
+  downloaded from Device Debug — diffing it against
+  GitHub enumerated every defect; (4) "Upload AIX
+  package" restores the SERVER's saved package (by
+  package identity), it does NOT ingest modified
+  content — a locally rebuilt .aix was ignored.
+  Repair: seven exact small edits on the saved file,
+  verified by occurrence counts (rDefPending 5,
+  rApplyDefaultFrame 3, rEnsureCtx calls 4), then
+  Repackage (Version 1.0.18). Device-verified the same
+  day: combo paints the here +10 frame, all 25
+  prefetches land, combo tap and radar mode repaint
+  with zero new fetches. RULES for future updates of
+  this large file: prefer few, small, exactly-anchored
+  edits; verify by occurrence counts of critical
+  identifiers AND a diff of the downloaded saved
+  package against GitHub after repackaging; never
+  trust a marker-only checklist.
   odk-b15 (2026-12-02, user request): the rdr-b14
   reachability probes are ported in — while the radar
   frames are not ready, the radar status (combo and
