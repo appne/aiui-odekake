@@ -4,7 +4,10 @@ Combined going-out agent for Rokid Glasses: zaisen (Keihan train
 positions) + rain radar in one page, built 2026-11-17 at the
 user's request. Voice launch name: "odekake".
 Agent ID: 39389b0b6c2647648ca84645f2aa0cae (odk-b17:
-Studio update + device verification pending; previous:
+Studio Version 1.0.19; package
+39389b0b6c2647648ca84645f2aa0cae-1796528095969.aix,
+43.99 KB; device-verified 2026-12-06 — see the
+odk-b17 entry under Build / maintenance. Previous:
 odk-b16: Studio
 Version 1.0.18; package
 39389b0b6c2647648ca84645f2aa0cae-1796525729341.aix,
@@ -88,6 +91,26 @@ reloads the current mode).
   モード切替'. Stub-sim verified end to end (subset,
   +10 default, 35 prefetches, swipe steps both ways,
   tap toggle, pair switch, radar reaching +45/+60).
+  Studio update applied as six exact edits on the
+  saved b16 file (all Find counts matched; 2,417
+  lines); the downloaded 1.0.19 .aix diffed clean
+  against GitHub (functional lines identical).
+  DEVICE-VERIFIED 2026-12-06 after one listener fix:
+  the first verification round painted +10 but +20
+  stayed black with ZERO _p20 requests in the log —
+  the listener's GET /radar filename whitelist regex
+  still enumerated the OLD offsets (_p(5|10|30|60))
+  in both the .z and .png routes, so _p20/_p45
+  requests 404'd silently (404s leave no log line;
+  the page marked them pixFail and the PNG fallback
+  404'd too). Fixed the same day: both regexes now
+  _p(5|10|20|30|45|60) (laptop backup
+  GlassesChatServer.java.bak-20261206-pre-whitelist).
+  LESSON: when adding radar offsets, update the
+  whitelist regexes too — OFFSETS alone is not
+  enough. After the fix: prefetch 35/35, combo
+  swipe +10 -> +20 paints, tap toggles top<->bottom,
+  radar mode steps to +45 and paints.
   odk-b16 (2026-12-06, user request): the rdr-b15 instant
   switching port — the radar frames are prefetched as
   zlib-compressed green channels (.z), inflated in JS and
