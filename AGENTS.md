@@ -149,8 +149,29 @@ reloads the current mode).
   leaves the strip hidden and the combo unchanged.
   Stub-sim verified (fetch guard, cell picking incl.
   the fixed 18-23 row, bar widths 60%/30%, scroll
-  delta +212, tap walk/wrap, failure path). Studio
-  update + device verification pending.
+  delta +212, tap walk/wrap, failure path). Studio:
+  the user imported from the laptop staging folder
+  J:\claude-dev\work\AIUIstudio\odekake (the standing
+  arrangement since 2026-12-06 — folder name = the
+  Studio project name; Muse keeps it current over
+  SSH) and uploaded to cloud; verified (build odk-b21
+  x1, wxFetch/wxDraw x2, id="cv2" x1, 2,711 lines),
+  repackaged to Studio 1.1.5, package
+  39389b0b6c2647648ca84645f2aa0cae-1796567697309.aix
+  (119.20 KB); the .aix index.ink is BYTE-IDENTICAL
+  to this repo and base_wide byte-identical /
+  base_home pixel-identical. DEVICE-VERIFIED
+  2026-12-06 (daemon self-drive after the user's
+  resource push): combo footer odk-b21, here wide +10
+  painted; three taps walked the scroll to the strip
+  — all 12 cells drawn with icons, outlined hour /
+  pop / temp text and proportional pop bars (top row
+  23:00-04:00 at 100/98/90/79/67/56%, bottom row
+  18:00-23:00 at 82/92/97/100/100/100%). Note: the
+  first import attempt that evening silently did not
+  land (Studio stayed b20 while the user believed he
+  had uploaded from the same folder contents) —
+  always verify the editor content, never assume.
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:
