@@ -105,6 +105,20 @@ reloads the current mode).
   unchanged (a BACK reload keeps the real frame).
   Stub-sim verified (asset at open, want=widehere:10,
   prefetch order, partial -> final, reload guard).
+  STUDIO DONE 2026-12-06: the user imported the local
+  project folder (b20 code + assets/) via "Import from
+  local folder" AND "Upload to cloud" (the second step
+  is easy to miss — the first attempt without it left
+  the cloud project untouched). All Find counts
+  matched; Repackage -> Studio Version 1.1.1, package
+  39389b0b6c2647648ca84645f2aa0cae-1796539083291.aix
+  (102.65 KB). The downloaded .aix is BYTE-IDENTICAL
+  to GitHub for index.ink (the import route beats
+  AIUI Coding regeneration for large files), and the
+  PNGs match radar's (base_wide byte-identical,
+  base_home a pixel-identical re-encode). Device
+  verification pending the user's resource push
+  (same round as rdr-b17).
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:
