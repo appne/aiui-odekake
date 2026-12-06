@@ -172,6 +172,20 @@ reloads the current mode).
   land (Studio stayed b20 while the user believed he
   had uploaded from the same folder contents) —
   always verify the editor content, never assume.
+  odk-b22 (2026-12-06, user request): the combo tap
+  stops are now block stops instead of half-screen
+  steps — the wearer found the 169 px step landed
+  between blocks. tapScroll cycles three stops: the
+  top, the radar block top (the status / 現在地 line)
+  and the bottom, then wraps to the top. The middle
+  stop (comboRadarTop) is computed by syncDisplay from
+  the same height model as comboMaxScroll (head 22 +
+  visible single lines + foot), so it follows the
+  train count; stepScroll is removed. Stub-sim
+  verified (cycle 0 -> radarTop -> max -> 0 with a
+  wrapped-line fixture, the clamped degenerate cycle
+  when the strip is hidden, and the shrink clamp).
+  Studio update + device verification pending.
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:

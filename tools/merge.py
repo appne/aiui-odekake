@@ -374,7 +374,7 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 """
 
 SHELL_FIELDS = """  data: {
-    build: 'odk-b21',
+    build: 'odk-b22',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -411,6 +411,11 @@ SHELL_FIELDS = """  data: {
   // Furthest the combo column may scroll (content height
   // minus the 338 px view), recomputed by syncDisplay.
   comboMaxScroll: 0,
+  // odk-b22: offset of the combo radar block (the status /
+  // 現在地 line) inside the column, recomputed by
+  // syncDisplay from the same height model. The combo tap
+  // cycles three stops: top -> this offset -> max scroll.
+  comboRadarTop: 0,
   cFIdx: 0,
   // odk-b13: until the wearer taps, the combo radar starts
   // on the +10 min forecast (same default as rdr-b13).
@@ -515,10 +520,10 @@ SHELL_METHODS = """  // ---- odekake shell ----
       patch.imgSrc = this.rComboImgSrc;
       if (this.rComboCanvasOn) { patch.cvClass = 'cv'; patch.imgClass = 'radar gone2'; }
       patch.wxClass = this._wxShown ? 'cv2' : 'cv2 gone2';
-      // odk-b10: measure the composed column so stepScroll
-      // can clamp at the content end — the bottom of the
-      // radar image must never scroll above the bottom of
-      // the screen. Heights: head 19+3, line 20/row, foot
+      // odk-b10: measure the composed column so the tap
+      // stops can clamp at the content end — the bottom of
+      // the radar image must never scroll above the bottom
+      // of the screen. Heights: head 19+3, line 20/row, foot
       // 17/row + 3 margin, status 22, hint 16, image
       // 286 + 8 margin. Wrapped rows are estimated from
       // character widths (full-width = font size,
@@ -527,6 +532,14 @@ SHELL_METHODS = """  // ---- odekake shell ----
       for (let k = 0; k < 14; k++) if (patch['L' + k]) hgt += 20 * this.estRows(patch['L' + k], 19);
       if (patch.foot) hgt += 3 + 17 * this.estRows(patch.foot, 15);
       this.comboMaxScroll = Math.max(0, hgt - 338);
+      // odk-b22: the radar block top (the status / 現在地
+      // line) from the same model: head 22 + the visible
+      // single lines + the foot. It is the combo tap's
+      // middle stop, so it moves with the train count.
+      let rTop = 22;
+      for (let k = 0; k < 14; k++) if (patch['L' + k]) rTop += 20 * this.estRows(patch['L' + k], 19);
+      if (patch.foot) rTop += 3 + 17 * this.estRows(patch.foot, 15);
+      this.comboRadarTop = Math.min(rTop, this.comboMaxScroll);
       // If the content shrank under the current position,
       // pull the view back to the end.
       if (this.svTopVal > this.comboMaxScroll) {
@@ -549,18 +562,6 @@ SHELL_METHODS = """  // ---- odekake shell ----
     let w = 0;
     for (let i = 0; i < text.length; i++) w += text.charCodeAt(i) > 0xFF ? fontPx : fontPx * 0.55;
     return Math.max(1, Math.ceil(w / 448));
-  },
-  // Combo scrolling (odk-b10; driven by the tap since
-  // odk-b17 — the swipes step the forecast now): one step
-  // scrolls about half the view (169 px of the 338 px
-  // scroll-view), clamped to the measured content end so
-  // the display never scrolls past its bottom.
-  stepScroll(down) {
-    let v = this.svTopVal + (down ? 169 : -169);
-    if (v < 0) v = 0;
-    if (v > this.comboMaxScroll) v = this.comboMaxScroll;
-    this.svTopVal = v;
-    this.setData({ svTop: v });
   },
   // Opposite-swipe pair (odk-b10, user spec): when a
   // swipe in the opposite direction follows within
@@ -612,17 +613,22 @@ SHELL_METHODS = """  // ---- odekake shell ----
     this.cFIdx = i;
     this.rComboView();
   },
-  // Combo tap (odk-b17): scrolls half a screen down, like
-  // the old down-swipe; at the bottom it returns to the
-  // top. With the current content height one tap toggles
-  // between the top and the bottom.
+  // Combo tap (odk-b22, user spec): cycle three stops —
+  // the top, the radar block top (the 現在地 status line,
+  // comboRadarTop) and the bottom (comboMaxScroll); from
+  // the bottom the next tap returns to the top. (odk-b17
+  // to b21 stepped half a screen per tap, which landed
+  // between the blocks; the wearer asked for block stops.
+  // If the middle stop coincides with an end, the cycle
+  // degenerates to two stops.)
   tapScroll() {
-    if (this.svTopVal >= this.comboMaxScroll) {
-      this.svTopVal = 0;
-      this.setData({ svTop: 0 });
-    } else {
-      this.stepScroll(true);
+    const stops = [0, this.comboRadarTop, this.comboMaxScroll];
+    let next = 0;
+    for (let i = 0; i < stops.length; i++) {
+      if (stops[i] > this.svTopVal + 2) { next = stops[i]; break; }
     }
+    this.svTopVal = next;
+    this.setData({ svTop: next });
   },
   // ---- hourly weather strip (odk-b21, user request) ----
   // Combo only: below the radar, two rows of six hourly
