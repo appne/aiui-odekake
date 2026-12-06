@@ -92,6 +92,19 @@ reloads the current mode).
   at open, want=widehere:10, prefetch order, partial ->
   final, reload guard). Studio/device verification in
   the same round as rdr-b16.
+  odk-b20 (2026-12-06, same day): like radar's rdr-b17,
+  the b19 embed was superseded before reaching Studio.
+  The combo's Kyoto stage now shows the BUNDLED wide
+  base map asset (/assets/base_wide.png) and radar
+  mode's base stage uses the bundled assets too
+  (assets/base_home.png + base_wide.png; copies in the
+  local project dir and the Studio project — the
+  GitHub snapshot push is text-only). The merge no
+  longer hoists an embed block and rBasePix is gone;
+  the page is back to ~121 KB. _cRealPainted semantics
+  unchanged (a BACK reload keeps the real frame).
+  Stub-sim verified (asset at open, want=widehere:10,
+  prefetch order, partial -> final, reload guard).
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:
