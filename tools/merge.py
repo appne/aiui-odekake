@@ -188,6 +188,13 @@ R_METHODS = [
     ('hereFailed', 'rHereFailed'),
     ('pollHere', 'rPollHere'),
     ('applyDefaultFrame', 'rApplyDefaultFrame'),
+    ('ensureCtx', 'rEnsureCtx'),
+    ('frameBase', 'rFrameBase'),
+    ('keyOf', 'rKeyOf'),
+    ('kickPrefetch', 'rKickPrefetch'),
+    ('pumpQueue', 'rPumpQueue'),
+    ('expandFrame', 'rExpandFrame'),
+    ('paintCurrent', 'rPaintCurrent'),
     ('applyView', 'rApplyView'),
     ('cycleView', 'rCycleView'),
     ('stepTime', 'rStepTime'),
@@ -200,6 +207,15 @@ R_FIELDS = [
     ('_probeShown', 'rProbeShown'),
     ('_probePub', 'rProbePub'),
     ('_probePc', 'rProbePc'),
+    ('_ctx', 'rCtx'),
+    ('_framesByMode', 'rFramesByMode'),
+    ('_pixFail', 'rPixFail'),
+    ('_pixVt', 'rPixVt'),
+    ('_pix', 'rPix'),
+    ('_fetchQ', 'rFetchQ'),
+    ('_fetchBusy', 'rFetchBusy'),
+    ('_painted', 'rPainted'),
+    ('_curKey', 'rCurKey'),
     ('_hereBaseReady', 'rHereBaseReady'),
     ('_lastFrameSrc', 'rLastFrameSrc'),
     ('_homeTimer', 'rHomeTimer'),
@@ -249,13 +265,38 @@ r_obj = must_replace(r_obj,
     "      this.rImgSrc = this.rBase + 'base_' + v.key + '.png' + bust;\n"
     "      this.rStatusText = v.label + ' の地図（作成中…）' + this.rProbeText();\n"
     "      this.rChanged();")
+# rdr-b15 (odk-b16): paintCurrent reroutes. The canvas is
+# shared between combo and radar modes, so rPaintCurrent
+# first redirects to the combo painter when odekake is not
+# in radar mode; its setData calls become buffer writes
+# (the shell's syncDisplay owns the class bindings).
+r_obj = must_replace(r_obj,
+    "  rPaintCurrent() {\n"
+    "    const views = this.rModes[this.rMode].views;",
+    "  rPaintCurrent() {\n"
+    "    if (this._oMode !== 'radar') { if (this._oMode === 'combo') { this.rComboView(); this.syncDisplay(); } return; }\n"
+    "    const views = this.rModes[this.rMode].views;")
+r_obj = must_replace(r_obj,
+    "        if (this.data.cvClass !== 'cv') this.setData({ cvClass: 'cv', imgClass: 'radar gone2' });",
+    "        this.rCvClassBuf = 'cv'; this.rImgClassBuf = 'radar gone2';")
+r_obj = must_replace(r_obj,
+    "      if (this.data.cvClass !== 'cv gone2') this.setData({ cvClass: 'cv gone2', imgClass: 'radar' });\n"
+    "      this.setData({ imgSrc: src, status });",
+    "      this.rCvClassBuf = 'cv gone2'; this.rImgClassBuf = 'radar';\n"
+    "      this.rImgSrc = src; this.rStatusText = status; this.rChanged();")
+r_obj = must_replace(r_obj,
+    "      this.setData({ status: v.label + '（読込中…）' });",
+    "      this.rStatusText = v.label + '（読込中…）'; this.rChanged();")
+assert "this.setData({ status });" in r_obj, 'paintCurrent status setData missing'
+r_obj = r_obj.replace("this.setData({ status });",
+                      "this.rStatusText = status; this.rChanged();")
 r_obj = must_replace(r_obj,
     "    this.setData({\n"
-    "      imgSrc: src,\n"
-    "      status: v.label + '  ' + (f.off ? ('+' + f.off + '分予測 ' + f.display) : (f.display + ' の雨雲'))\n"
+    "      imgSrc: this.rBase + 'base_' + v.key + '.png' + bust,\n"
+    "      status: v.label + ' の地図（作成中…）' + this.rProbeText()\n"
     "    });",
-    "    this.rImgSrc = src;\n"
-    "    this.rStatusText = v.label + '  ' + (f.off ? ('+' + f.off + '分予測 ' + f.display) : (f.display + ' の雨雲'));\n"
+    "    this.rImgSrc = this.rBase + 'base_' + v.key + '.png' + bust;\n"
+    "    this.rStatusText = v.label + ' の地図（作成中…）' + this.rProbeText();\n"
     "    this.rChanged();")
 r_obj = must_replace(r_obj,
     "    if (this._tapTimer) { clearTimeout(this._tapTimer); this._tapTimer = null; }",
@@ -282,6 +323,15 @@ for _f in ("  _tapTimer: null,\n", "  _tapLockUntil: 0,\n",
     assert _f in r_members, 'radar field initializer missing: ' + _f
     r_members = r_members.replace(_f, "")
 r_comment = r_pre.rstrip()
+# rdr-b15 (odk-b16): the radar pre-text now carries a real
+# top-level function (inflateZlib) between its comment
+# blocks. A function declaration cannot live inside the
+# merged object literal, so hoist it out of r_comment and
+# emit it beside z_consts, before export default.
+_m = re.search(r'function inflateZlib\(u8, expectedLen\) \{.*?\n\}\n', r_comment, re.S)
+assert _m, 'inflateZlib not found in radar pre-text'
+r_inflate = _m.group(0)
+r_comment = r_comment.replace(r_inflate, '')
 
 print('zaisen members:', len(z_members), 'chars; radar members:', len(r_members))
 
@@ -304,8 +354,8 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 // press within 3 s of the last reload or of the last tap/swipe
 // passes through (exit); otherwise it reloads the current
 // mode (both engines in combo).
-// ASSEMBLED by tools/merge.py from aiui-zaisen (zai-b41) and
-// aiui-radar (rdr-b14): engine identifiers are prefixed (z*/r*)
+// ASSEMBLED by tools/merge.py from aiui-zaisen (zai-b44) and
+// aiui-radar (rdr-b15): engine identifiers are prefixed (z*/r*)
 // and their setData calls write display buffers that
 // syncDisplay() composes per mode. Port fixes by editing the
 // source agent and re-running the merge script.
@@ -319,7 +369,7 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 """
 
 SHELL_FIELDS = """  data: {
-    build: 'odk-b15',
+    build: 'odk-b16',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -332,6 +382,8 @@ SHELL_FIELDS = """  data: {
     status: '読込中…',
     hint: '',
     imgSrc: '',
+    imgClass: 'radar',
+    cvClass: 'cv gone2',
     svTop: 0
   },
   // ---- odekake shell state ----
@@ -371,6 +423,13 @@ SHELL_FIELDS = """  data: {
   rComboStatusText: '読込中…',
   rComboImgSrc: '',
   rComboLastSrc: '',
+  // odk-b16 (rdr-b15 port): canvas display state. The radar
+  // engine's paintCurrent writes the *Buf pair for radar
+  // mode; the combo painter uses rComboCanvasOn. syncDisplay
+  // turns them into the imgClass/cvClass bindings.
+  rCvClassBuf: 'cv gone2',
+  rImgClassBuf: 'radar',
+  rComboCanvasOn: false,
 """
 
 SHELL_METHODS = """  // ---- odekake shell ----
@@ -401,7 +460,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
   // view. In radar mode svTopVal points at the radar block,
   // so the '' zaisen slots above it are scrolled past.
   syncDisplay() {
-    const patch = { head: '', status: '', hint: '', imgSrc: '', foot: '', svTop: this.svTopVal };
+    const patch = { head: '', status: '', hint: '', imgSrc: '', foot: '', svTop: this.svTopVal, imgClass: 'radar', cvClass: 'cv gone2' };
     for (let k = 0; k < 14; k++) patch['L' + k] = '';
     if (this._oMode === 'zaisen') {
       patch.head = this.zHeadText;
@@ -412,6 +471,8 @@ SHELL_METHODS = """  // ---- odekake shell ----
       patch.status = this.rStatusText;
       patch.hint = this.rHintText;
       patch.imgSrc = this.rImgSrc;
+      patch.imgClass = this.rImgClassBuf;
+      patch.cvClass = this.rCvClassBuf;
     } else {
       patch.head = this.zHeadText;
       const rs = this.zRenderSingle(this.zParsedTrains());
@@ -427,6 +488,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
       patch.status = this.rComboStatusText;
       patch.hint = 'タップ: 予測 / 往復スワイプ: モード切替';
       patch.imgSrc = this.rComboImgSrc;
+      if (this.rComboCanvasOn) { patch.cvClass = 'cv'; patch.imgClass = 'radar gone2'; }
       // odk-b10: measure the composed column so stepScroll
       // can clamp at the content end — the bottom of the
       // radar image must never scroll above the bottom of
@@ -435,7 +497,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
       // 286 + 8 margin. Wrapped rows are estimated from
       // character widths (full-width = font size,
       // half-width = ~0.55x).
-      let hgt = 22 + 22 + 16 + (patch.imgSrc ? 294 : 0);
+      let hgt = 22 + 22 + 16 + ((patch.imgSrc || this.rComboCanvasOn) ? 294 : 0);
       for (let k = 0; k < 14; k++) if (patch['L' + k]) hgt += 20 * this.estRows(patch['L' + k], 19);
       if (patch.foot) hgt += 3 + 17 * this.estRows(patch.foot, 15);
       this.comboMaxScroll = Math.max(0, hgt - 338);
@@ -520,7 +582,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
     const f = frames[this.cFIdx] || frames[0] || { off: 0, vt: '', display: '' };
     const ready = this.rMode === 'home' ? this.rHomeReady : this.rHereReady;
     if (!ready) {
-      if (this.rComboLastSrc) {
+      if (this.rComboCanvasOn || this.rComboLastSrc) {
         this.rComboStatusText = label + '（更新中…）' + this.rProbeText();
         return;
       }
@@ -529,12 +591,47 @@ SHELL_METHODS = """  // ---- odekake shell ----
       this.rComboStatusText = label + ' の地図（作成中…）' + this.rProbeText();
       return;
     }
-    const suffix = f.off ? ('_p' + f.off) : '';
-    const q = f.vt ? ('?v=' + f.vt) : '';
-    const src = this.rBase + key + suffix + '.png' + q;
-    this.rComboLastSrc = src;
-    this.rComboImgSrc = src;
-    this.rComboStatusText = label + '  ' + (f.off ? ('+' + f.off + '分予測 ' + f.display) : (f.display + ' の雨雲'));
+    // odk-b16 (rdr-b15 port): the combo wide frame paints
+    // on the shared canvas when its pixels are cached —
+    // a combo tap then repaints instantly, like radar
+    // mode. Only paint while combo is the visible mode;
+    // in other modes just keep the buffers current (the
+    // mode-entry rComboView call paints). A failed frame
+    // falls back to the PNG <image>, as in rPaintCurrent.
+    const status = label + '  ' + (f.off ? ('+' + f.off + '分予測 ' + f.display) : (f.display + ' の雨雲'));
+    const ckey = this.rKeyOf(this.rMode, key, f);
+    const im = this.rPix[ckey];
+    if (im && this._oMode === 'combo') {
+      const ctx = this.rEnsureCtx();
+      if (ctx) {
+        ctx.putImageData(im, 0, 0);
+        this.rComboCanvasOn = true;
+        this.rComboStatusText = status;
+        return;
+      }
+      this.rPixFail[ckey] = true;
+    }
+    if (im && this._oMode !== 'combo') {
+      this.rComboStatusText = status;
+      return;
+    }
+    if (this.rPixFail[ckey]) {
+      const suffix = f.off ? ('_p' + f.off) : '';
+      const q = f.vt ? ('?v=' + f.vt) : '';
+      const src = this.rBase + key + suffix + '.png' + q;
+      this.rComboLastSrc = src;
+      this.rComboImgSrc = src;
+      this.rComboCanvasOn = false;
+      this.rComboStatusText = status;
+      return;
+    }
+    if (this.rComboCanvasOn) {
+      this.rComboStatusText = label + '（読込中…）';
+      return;
+    }
+    const bust2 = this.rMode === 'here' && this.rBasesAt ? ('?v=' + this.rBasesAt) : '';
+    this.rComboImgSrc = this.rBase + 'base_' + key + '.png' + bust2;
+    this.rComboStatusText = label + ' の地図（作成中…）' + this.rProbeText();
   },
   // One physical tap, detected as in radar (GlobalHook arm +
   // Enter confirm, 700 ms lockout). The tap applies its
@@ -754,7 +851,8 @@ TEMPLATE = """<page>
     <text class="{{ footc }}">{{ foot }}</text>
     <text class="sub">{{ status }}</text>
     <text class="hint">{{ hint }}</text>
-    <image class="radar" src="{{ imgSrc }}"></image>
+    <image class="{{ imgClass }}" src="{{ imgSrc }}"></image>
+    <canvas id="cv" width="448" height="286" class="{{ cvClass }}"></canvas>
     </scroll-view>
   </view>
 </page>
@@ -818,6 +916,20 @@ TEMPLATE = """<page>
   height: 286px;
   margin: 4px 0;
 }
+
+.cv {
+  width: 448px;
+  height: 286px;
+  margin: 4px 0;
+}
+
+.gone2 {
+  width: 0;
+  height: 0;
+  margin: 0;
+  font-size: 0;
+  line-height: 0;
+}
 </style>
 """
 
@@ -826,10 +938,11 @@ out.append('<script def>\n{\n  "navigationBarTitleText": "Odekake"\n}\n</script>
 out.append('<script setup>\n')
 out.append(HEADER)
 out.append(z_consts)
+out.append(r_inflate + '\n')
 out.append('export default {\n')
 out.append(SHELL_FIELDS)
 out.append(z_members + '\n')
-out.append('  // ---- radar engine (rdr-b12, prefixed r*) ----\n')
+out.append('  // ---- radar engine (rdr-b15, prefixed r*) ----\n')
 out.append(r_comment + '\n')
 out.append(r_members + '\n')
 out.append(SHELL_METHODS)

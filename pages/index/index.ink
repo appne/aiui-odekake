@@ -22,8 +22,8 @@
 // press within 3 s of the last reload or of the last tap/swipe
 // passes through (exit); otherwise it reloads the current
 // mode (both engines in combo).
-// ASSEMBLED by tools/merge.py from aiui-zaisen (zai-b41) and
-// aiui-radar (rdr-b14): engine identifiers are prefixed (z*/r*)
+// ASSEMBLED by tools/merge.py from aiui-zaisen (zai-b44) and
+// aiui-radar (rdr-b15): engine identifiers are prefixed (z*/r*)
 // and their setData calls write display buffers that
 // syncDisplay() composes per mode. Port fixes by editing the
 // source agent and re-running the merge script.
@@ -259,9 +259,131 @@ const TYPE_TABLE = {"W":{"up|出町柳|SSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSSS.
 const STATION_IDX = {};
 for (let si = 0; si < STATIONS.length; si++) STATION_IDX[STATIONS[si][0]] = si;
 
+function inflateZlib(u8, expectedLen) {
+  try {
+    let bp = 0;
+    let bitbuf = 0, bitcnt = 0;
+    function bits(n) {
+      while (bitcnt < n) {
+        if (bp >= u8.length) throw new Error('eof');
+        bitbuf |= u8[bp++] << bitcnt;
+        bitcnt += 8;
+      }
+      const v = bitbuf & ((1 << n) - 1);
+      bitbuf >>= n; bitcnt -= n;
+      return v;
+    }
+    function build(lengths) {
+      const max = 15;
+      const count = new Array(max + 1).fill(0);
+      for (let i = 0; i < lengths.length; i++) count[lengths[i]]++;
+      if (count[0] === lengths.length) return null;
+      const offs = new Array(max + 1).fill(0);
+      for (let i = 1; i < max; i++) offs[i + 1] = offs[i] + count[i];
+      const symbol = new Array(lengths.length);
+      for (let i = 0; i < lengths.length; i++)
+        if (lengths[i] !== 0) symbol[offs[lengths[i]]++] = i;
+      return { count, symbol };
+    }
+    function decode(tab) {
+      let code = 0, first = 0, index = 0;
+      for (let len = 1; len <= 15; len++) {
+        code |= bits(1);
+        const cnt = tab.count[len];
+        if (code - first < cnt) return tab.symbol[index + (code - first)];
+        index += cnt; first = (first + cnt) << 1; code <<= 1;
+      }
+      throw new Error('bad code');
+    }
+    const LBASE = [3,4,5,6,7,8,9,10,11,13,15,17,19,23,27,31,35,43,51,59,67,83,99,115,131,163,195,227,258];
+    const LEXT  = [0,0,0,0,0,0,0,0,1,1,1,1,2,2,2,2,3,3,3,3,4,4,4,4,5,5,5,5,0];
+    const DBASE = [1,2,3,4,5,7,9,13,17,25,33,49,65,97,129,193,257,385,513,769,1025,1537,2049,3073,4097,6145,8193,12289,16385,24577];
+    const DEXT  = [0,0,0,0,1,1,2,2,3,3,4,4,5,5,6,6,7,7,8,8,9,9,10,10,11,11,12,12,13,13];
+    function inflateBlock(out, op, litTab, dstTab) {
+      for (;;) {
+        const sym = decode(litTab);
+        if (sym < 256) { out[op++] = sym; continue; }
+        if (sym === 256) return op;
+        const li = sym - 257;
+        if (li >= 29) throw new Error('bad len sym');
+        const len = LBASE[li] + bits(LEXT[li]);
+        const dsym = decode(dstTab);
+        if (dsym >= 30) throw new Error('bad dist sym');
+        const dist = DBASE[dsym] + bits(DEXT[dsym]);
+        if (dist > op) throw new Error('dist too far');
+        for (let i = 0; i < len; i++) { out[op] = out[op - dist]; op++; }
+      }
+    }
+    if (u8.length < 2) return null;
+    if ((u8[0] & 0x0f) !== 8) return null;
+    bp = 2; bitbuf = 0; bitcnt = 0;
+    const out = new Uint8Array(expectedLen);
+    let op = 0;
+    let last = 0;
+    do {
+      last = bits(1);
+      const type = bits(2);
+      if (type === 0) {
+        bitbuf = 0; bitcnt = 0;
+        if (bp + 4 > u8.length) throw new Error('eof');
+        const len = u8[bp] | (u8[bp + 1] << 8);
+        bp += 4;
+        for (let i = 0; i < len; i++) out[op++] = u8[bp++];
+      } else {
+        let litTab, dstTab;
+        if (type === 1) {
+          const ll = new Array(288), dd = new Array(32);
+          for (let i = 0; i < 144; i++) ll[i] = 8;
+          for (let i = 144; i < 256; i++) ll[i] = 9;
+          for (let i = 256; i < 280; i++) ll[i] = 7;
+          for (let i = 280; i < 288; i++) ll[i] = 8;
+          for (let i = 0; i < 32; i++) dd[i] = 5;
+          litTab = build(ll); dstTab = build(dd);
+        } else if (type === 2) {
+          const hlit = bits(5) + 257, hdist = bits(5) + 1, hclen = bits(4) + 4;
+          const ORDER = [16,17,18,0,8,7,9,6,10,5,11,4,12,3,13,2,14,1,15];
+          const cl = new Array(19).fill(0);
+          for (let i = 0; i < hclen; i++) cl[ORDER[i]] = bits(3);
+          const clTab = build(cl);
+          if (!clTab) throw new Error('bad cl');
+          const lens = new Array(hlit + hdist).fill(0);
+          let i = 0;
+          while (i < hlit + hdist) {
+            const s = decode(clTab);
+            if (s < 16) { lens[i++] = s; continue; }
+            if (s === 16) {
+              if (i === 0) throw new Error('rep at 0');
+              const prev = lens[i - 1];
+              let rep = 3 + bits(2);
+              while (rep-- > 0) lens[i++] = prev;
+            } else if (s === 17) {
+              let rep = 3 + bits(3);
+              while (rep-- > 0) lens[i++] = 0;
+            } else {
+              let rep = 11 + bits(7);
+              while (rep-- > 0) lens[i++] = 0;
+            }
+          }
+          if (lens[256] === 0) throw new Error('no end code');
+          litTab = build(lens.slice(0, hlit));
+          dstTab = build(lens.slice(hlit));
+          if (!litTab || !dstTab) throw new Error('bad tables');
+        } else {
+          throw new Error('bad btype');
+        }
+        op = inflateBlock(out, op, litTab, dstTab);
+      }
+    } while (!last);
+    if (op !== expectedLen) return null;
+    return out;
+  } catch (e) {
+    return null;
+  }
+}
+
 export default {
   data: {
-    build: 'odk-b15',
+    build: 'odk-b16',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -274,6 +396,8 @@ export default {
     status: '読込中…',
     hint: '',
     imgSrc: '',
+    imgClass: 'radar',
+    cvClass: 'cv gone2',
     svTop: 0
   },
   // ---- odekake shell state ----
@@ -313,6 +437,13 @@ export default {
   rComboStatusText: '読込中…',
   rComboImgSrc: '',
   rComboLastSrc: '',
+  // odk-b16 (rdr-b15 port): canvas display state. The radar
+  // engine's paintCurrent writes the *Buf pair for radar
+  // mode; the combo painter uses rComboCanvasOn. syncDisplay
+  // turns them into the imgClass/cvClass bindings.
+  rCvClassBuf: 'cv gone2',
+  rImgClassBuf: 'radar',
+  rComboCanvasOn: false,
 
   zTrains: [],
   zTt: null,
@@ -1196,7 +1327,30 @@ export default {
     this.zCenter = c;
     this.zRender();
   },
-  // ---- radar engine (rdr-b12, prefixed r*) ----
+  // ---- radar engine (rdr-b15, prefixed r*) ----
+// rdr-b15: instant view/time switching via canvas (user
+// request 2026-12-06, on the vrf-b37..b43 canvas findings).
+// Until b14 every switch re-pointed the <image> at another
+// PNG and the picture blanked while it loaded. Now the
+// listener also serves each frame as <name>.z — the green
+// channel zlib-compressed (23.9 KB vs the 35.9 KB PNG,
+// measured) — and the page inflates it in JS (verified
+// byte-exact against Python zlib), expands it to ImageData
+// and paints with putImageData (1 ms, vrf-b40). When a
+// mode's frames land, ALL its views x offsets are
+// prefetched in priority order (current selection first)
+// in the background, one frame per task tick (the vrf-b42
+// wedge rule: never a long synchronous loop). A switch to
+// a cached frame is a single putImageData — no blank. A
+// switch to a not-yet-cached frame keeps the current
+// picture (status 読込中…) and paints when it lands. The
+// cold-open base-map stage still uses the <image> PNG,
+// unchanged, so first display is not slower than b14; the
+// canvas takes over at the first painted frame and stays
+// (a reload keeps the last frame on the canvas, the b10
+// rule in canvas form). If a .z fetch or inflate fails,
+// that frame falls back to the b14 PNG <image> path.
+// inflateZlib: minimal RFC 1950/1951 decoder, no deps.
 // rdr-b14: reachability probes while frames are not ready
 // (user request 2026-12-02, after that morning's silent
 // iPhone-Tailscale drop left the page sitting at 作成中 with
@@ -1320,10 +1474,20 @@ export default {
   rProbeShown: '',
   rProbeTimer: null,
   rProbeStopAt: 0,
+  rCtx: null,
+  rFramesByMode: {},
+  rPix: {},
+  rPixFail: {},
+  rPixVt: {},
+  rFetchQ: [],
+  rFetchBusy: false,
+  rPainted: false,
+  rCurKey: '',
   rPollMs: 3000,
   rOnLoad() {
     this.rOpenAt = Math.floor(Date.now() / 1000);
     this.rLastReqAtS = this.rOpenAt;
+    this.rEnsureCtx();
     this.rLoadMeta('home', (m) => {
       if (m && Array.isArray(m.frames) && m.frames.length) this.rPaintedVt = m.frames[0].vt;
       this.rApplyView();
@@ -1401,6 +1565,7 @@ export default {
       if (this.rHomeReady) return;
       if (left-- <= 0) {
         this.rHomeReady = true;
+        this.rKickPrefetch('home');
         if (this.rMode === 'home') this.rApplyView();
         return;
       }
@@ -1410,6 +1575,7 @@ export default {
           && this.rPaintedVt && m.frames[0].vt !== this.rPaintedVt;
         if (answered || newer) {
           this.rHomeReady = true;
+          this.rKickPrefetch('home');
           if (this.rMode === 'home') this.rApplyView();
           return;
         }
@@ -1425,6 +1591,7 @@ export default {
         success: (res) => {
           const m = (res && res.data) || {};
           if (Array.isArray(m.frames) && m.frames.length) {
+            this.rFramesByMode[mode] = m.frames;
             if (mode === this.rMode) {
               this.rFrames = m.frames;
               if (this.rFIdx >= this.rFrames.length) this.rFIdx = this.rFrames.length - 1;
@@ -1538,8 +1705,10 @@ export default {
             if (!wasHere) this.rView = 0;
             if (this.rFIdx >= m.frames.length) this.rFIdx = 0;
             this.rFrames = m.frames;
+            this.rFramesByMode['here'] = m.frames;
             this.rApplyDefaultFrame();
             this.rHereReady = true;
+            this.rKickPrefetch('here');
             this.rHintText = 'タップ: 切替 / スワイプ: 時刻 / バック: 再読込'; this.rChanged();
             this.rApplyView();
             return;
@@ -1552,16 +1721,155 @@ export default {
       this.rPollTimer = setTimeout(() => this.rPollHere(), this.rPollMs);
     }
   },
-  rApplyView() {
+  // rdr-b15 canvas engine. Frames are keyed
+  // mode|viewKey|vt|off; rPix holds ImageData, rPixFail
+  // marks frames whose .z path failed (PNG fallback).
+  rEnsureCtx() {
+    if (this.rCtx) return this.rCtx;
+    try { this.rCtx = wx.createCanvasContext('cv'); } catch (e) { this.rCtx = null; }
+    return this.rCtx;
+  },
+  rFrameBase(viewKey, f) {
+    return viewKey + (f.off ? ('_p' + f.off) : '');
+  },
+  rKeyOf(mode, viewKey, f) {
+    return mode + '|' + viewKey + '|' + (f.vt || '') + '|' + f.off;
+  },
+  // Queue every frame of a mode for background expansion,
+  // current selection first, then the current view's other
+  // offsets by distance, then the other views. A new vt
+  // drops the mode's stale cached frames first.
+  rKickPrefetch(mode) {
+    const frames = this.rFramesByMode[mode];
+    if (!frames || !frames.length) return;
+    const vt = frames[0].vt || '';
+    if (this.rPixVt[mode] !== vt) {
+      this.rPixVt[mode] = vt;
+      for (const k in this.rPix) if (k.indexOf(mode + '|') === 0) delete this.rPix[k];
+      for (const k in this.rPixFail) if (k.indexOf(mode + '|') === 0) delete this.rPixFail[k];
+      this.rFetchQ = this.rFetchQ.filter((j) => j.mode !== mode);
+    }
+    const views = this.rModes[mode].views;
+    const curView = mode === this.rMode ? (this.rView % views.length) : 0;
+    const curF = mode === this.rMode ? this.rFIdx : 0;
+    const order = [];
+    for (let d = 0; d < frames.length; d++) {
+      const a = curF + d, b = curF - d;
+      if (a < frames.length) order.push(a);
+      if (d > 0 && b >= 0) order.push(b);
+    }
+    const vOrder = [];
+    for (let d = 0; d < views.length; d++) {
+      vOrder.push((curView + d) % views.length);
+    }
+    for (const vi of vOrder) {
+      for (const fi of order) {
+        const f = frames[fi];
+        const key = this.rKeyOf(mode, views[vi].key, f);
+        if (this.rPix[key] || this.rPixFail[key]) continue;
+        if (this.rFetchQ.some((j) => j.key === key)) continue;
+        this.rFetchQ.push({ mode, viewKey: views[vi].key, f, key });
+      }
+    }
+    this.rPumpQueue();
+  },
+  rPumpQueue() {
+    if (this.rFetchBusy) return;
+    const job = this.rFetchQ.shift();
+    if (!job) return;
+    this.rFetchBusy = true;
+    const done = () => {
+      this.rFetchBusy = false;
+      setTimeout(() => this.rPumpQueue(), 30);
+    };
+    try {
+      wx.request({
+        url: this.rBase + this.rFrameBase(job.viewKey, job.f) + '.z' + (job.f.vt ? ('?v=' + job.f.vt) : ''),
+        responseType: 'arraybuffer',
+        timeout: 15000,
+        success: (res) => {
+          try {
+            const gray = (res && res.data) ? inflateZlib(new Uint8Array(res.data), 448 * 286) : null;
+            if (gray) {
+              this.rPix[job.key] = this.rExpandFrame(gray);
+            } else {
+              this.rPixFail[job.key] = true;
+            }
+          } catch (e) { this.rPixFail[job.key] = true; }
+          if (job.mode === this.rMode) this.rPaintCurrent();
+          done();
+        },
+        fail: () => {
+          this.rPixFail[job.key] = true;
+          if (job.mode === this.rMode) this.rPaintCurrent();
+          done();
+        }
+      });
+    } catch (e) {
+      this.rPixFail[job.key] = true;
+      done();
+    }
+  },
+  rExpandFrame(gray) {
+    const ctx = this.rEnsureCtx();
+    const im = ctx.createImageData(448, 286);
+    const d = im.data;
+    for (let i = 0, j = 0; i < gray.length; i++, j += 4) {
+      d[j] = 0; d[j + 1] = gray[i]; d[j + 2] = 0; d[j + 3] = 255;
+    }
+    return im;
+  },
+  // Paint the current selection. Cached: one putImageData.
+  // Failed: the b14 PNG path. Missing: keep the current
+  // picture and say 読込中… (or the base-map stage when
+  // nothing has been painted yet).
+  rPaintCurrent() {
+    if (this._oMode !== 'radar') { if (this._oMode === 'combo') { this.rComboView(); this.syncDisplay(); } return; }
     const views = this.rModes[this.rMode].views;
     const v = views[this.rView % views.length];
     const f = this.rFrames[this.rFIdx] || this.rFrames[0];
+    const key = this.rKeyOf(this.rMode, v.key, f);
+    const status = v.label + '  ' + (f.off ? ('+' + f.off + '分予測 ' + f.display) : (f.display + ' の雨雲'));
+    const im = this.rPix[key];
+    if (im) {
+      const ctx = this.rEnsureCtx();
+      if (ctx) {
+        ctx.putImageData(im, 0, 0);
+        this.rPainted = true;
+        this.rCurKey = key;
+        this.rCvClassBuf = 'cv'; this.rImgClassBuf = 'radar gone2';
+        this.rStatusText = status; this.rChanged();
+        return;
+      }
+      this.rPixFail[key] = true; // no canvas after all: PNG path
+    }
+    if (this.rPixFail[key]) {
+      const suffix = f.off ? ('_p' + f.off) : '';
+      const q = f.vt ? ('?v=' + f.vt) : '';
+      const src = this.rBase + v.key + suffix + '.png' + q;
+      this.rLastFrameSrc = src;
+      this.rCvClassBuf = 'cv gone2'; this.rImgClassBuf = 'radar';
+      this.rImgSrc = src; this.rStatusText = status; this.rChanged();
+      return;
+    }
+    if (this.rPainted) {
+      this.rStatusText = v.label + '（読込中…）'; this.rChanged();
+      return;
+    }
+    const bust = this.rMode === 'here' && this.rBasesAt ? ('?v=' + this.rBasesAt) : '';
+    this.rImgSrc = this.rBase + 'base_' + v.key + '.png' + bust;
+    this.rStatusText = v.label + ' の地図（作成中…）' + this.rProbeText();
+    this.rChanged();
+  },
+  rApplyView() {
+    const views = this.rModes[this.rMode].views;
+    const v = views[this.rView % views.length];
     const ready = this.rMode === 'home' ? this.rHomeReady : this.rHereReady;
     if (!ready) {
-      if (this.rLastFrameSrc) {
+      if (this.rPainted || this.rLastFrameSrc) {
         // rdr-b10: a frame was already painted this session —
-        // keep showing it until the fresh frame is ready, and
-        // swap exactly once then. Only the status changes.
+        // keep showing it until the fresh frame is ready.
+        // Only the status changes.
         this.rStatusText = v.label + '（更新中…）' + this.rProbeText();
         this.rChanged();
         return;
@@ -1576,13 +1884,7 @@ export default {
       this.rChanged();
       return;
     }
-    const suffix = f.off ? ('_p' + f.off) : '';
-    const q = f.vt ? ('?v=' + f.vt) : '';
-    const src = this.rBase + v.key + suffix + '.png' + q;
-    this.rLastFrameSrc = src;
-    this.rImgSrc = src;
-    this.rStatusText = v.label + '  ' + (f.off ? ('+' + f.off + '分予測 ' + f.display) : (f.display + ' の雨雲'));
-    this.rChanged();
+    this.rPaintCurrent();
   },
   // BACK key: full rReload, identical to closing and reopening
   // the agent — reset to the fixed set at the current frame,
@@ -1609,6 +1911,12 @@ export default {
     this.rProbePub = '';
     this.rProbePc = '';
     this.rProbeShown = '';
+    this.rPix = {};
+    this.rPixFail = {};
+    this.rPixVt = {};
+    this.rFetchQ = [];
+    this.rFramesByMode = {};
+    this.rCurKey = '';
     this.rOpenAt = Math.floor(Date.now() / 1000);
     this.rLastReqAtS = this.rOpenAt;
     this.rStatusText = '再読込中…'; this.rHintText = 'もう一度バック: 終了'; this.rChanged();
@@ -1661,7 +1969,7 @@ export default {
   // view. In radar mode svTopVal points at the radar block,
   // so the '' zaisen slots above it are scrolled past.
   syncDisplay() {
-    const patch = { head: '', status: '', hint: '', imgSrc: '', foot: '', svTop: this.svTopVal };
+    const patch = { head: '', status: '', hint: '', imgSrc: '', foot: '', svTop: this.svTopVal, imgClass: 'radar', cvClass: 'cv gone2' };
     for (let k = 0; k < 14; k++) patch['L' + k] = '';
     if (this._oMode === 'zaisen') {
       patch.head = this.zHeadText;
@@ -1672,6 +1980,8 @@ export default {
       patch.status = this.rStatusText;
       patch.hint = this.rHintText;
       patch.imgSrc = this.rImgSrc;
+      patch.imgClass = this.rImgClassBuf;
+      patch.cvClass = this.rCvClassBuf;
     } else {
       patch.head = this.zHeadText;
       const rs = this.zRenderSingle(this.zParsedTrains());
@@ -1687,6 +1997,7 @@ export default {
       patch.status = this.rComboStatusText;
       patch.hint = 'タップ: 予測 / 往復スワイプ: モード切替';
       patch.imgSrc = this.rComboImgSrc;
+      if (this.rComboCanvasOn) { patch.cvClass = 'cv'; patch.imgClass = 'radar gone2'; }
       // odk-b10: measure the composed column so stepScroll
       // can clamp at the content end — the bottom of the
       // radar image must never scroll above the bottom of
@@ -1695,7 +2006,7 @@ export default {
       // 286 + 8 margin. Wrapped rows are estimated from
       // character widths (full-width = font size,
       // half-width = ~0.55x).
-      let hgt = 22 + 22 + 16 + (patch.imgSrc ? 294 : 0);
+      let hgt = 22 + 22 + 16 + ((patch.imgSrc || this.rComboCanvasOn) ? 294 : 0);
       for (let k = 0; k < 14; k++) if (patch['L' + k]) hgt += 20 * this.estRows(patch['L' + k], 19);
       if (patch.foot) hgt += 3 + 17 * this.estRows(patch.foot, 15);
       this.comboMaxScroll = Math.max(0, hgt - 338);
@@ -1780,7 +2091,7 @@ export default {
     const f = frames[this.cFIdx] || frames[0] || { off: 0, vt: '', display: '' };
     const ready = this.rMode === 'home' ? this.rHomeReady : this.rHereReady;
     if (!ready) {
-      if (this.rComboLastSrc) {
+      if (this.rComboCanvasOn || this.rComboLastSrc) {
         this.rComboStatusText = label + '（更新中…）' + this.rProbeText();
         return;
       }
@@ -1789,12 +2100,47 @@ export default {
       this.rComboStatusText = label + ' の地図（作成中…）' + this.rProbeText();
       return;
     }
-    const suffix = f.off ? ('_p' + f.off) : '';
-    const q = f.vt ? ('?v=' + f.vt) : '';
-    const src = this.rBase + key + suffix + '.png' + q;
-    this.rComboLastSrc = src;
-    this.rComboImgSrc = src;
-    this.rComboStatusText = label + '  ' + (f.off ? ('+' + f.off + '分予測 ' + f.display) : (f.display + ' の雨雲'));
+    // odk-b16 (rdr-b15 port): the combo wide frame paints
+    // on the shared canvas when its pixels are cached —
+    // a combo tap then repaints instantly, like radar
+    // mode. Only paint while combo is the visible mode;
+    // in other modes just keep the buffers current (the
+    // mode-entry rComboView call paints). A failed frame
+    // falls back to the PNG <image>, as in rPaintCurrent.
+    const status = label + '  ' + (f.off ? ('+' + f.off + '分予測 ' + f.display) : (f.display + ' の雨雲'));
+    const ckey = this.rKeyOf(this.rMode, key, f);
+    const im = this.rPix[ckey];
+    if (im && this._oMode === 'combo') {
+      const ctx = this.rEnsureCtx();
+      if (ctx) {
+        ctx.putImageData(im, 0, 0);
+        this.rComboCanvasOn = true;
+        this.rComboStatusText = status;
+        return;
+      }
+      this.rPixFail[ckey] = true;
+    }
+    if (im && this._oMode !== 'combo') {
+      this.rComboStatusText = status;
+      return;
+    }
+    if (this.rPixFail[ckey]) {
+      const suffix = f.off ? ('_p' + f.off) : '';
+      const q = f.vt ? ('?v=' + f.vt) : '';
+      const src = this.rBase + key + suffix + '.png' + q;
+      this.rComboLastSrc = src;
+      this.rComboImgSrc = src;
+      this.rComboCanvasOn = false;
+      this.rComboStatusText = status;
+      return;
+    }
+    if (this.rComboCanvasOn) {
+      this.rComboStatusText = label + '（読込中…）';
+      return;
+    }
+    const bust2 = this.rMode === 'here' && this.rBasesAt ? ('?v=' + this.rBasesAt) : '';
+    this.rComboImgSrc = this.rBase + 'base_' + key + '.png' + bust2;
+    this.rComboStatusText = label + ' の地図（作成中…）' + this.rProbeText();
   },
   // One physical tap, detected as in radar (GlobalHook arm +
   // Enter confirm, 700 ms lockout). The tap applies its
@@ -2015,7 +2361,8 @@ export default {
     <text class="{{ footc }}">{{ foot }}</text>
     <text class="sub">{{ status }}</text>
     <text class="hint">{{ hint }}</text>
-    <image class="radar" src="{{ imgSrc }}"></image>
+    <image class="{{ imgClass }}" src="{{ imgSrc }}"></image>
+    <canvas id="cv" width="448" height="286" class="{{ cvClass }}"></canvas>
     </scroll-view>
   </view>
 </page>
@@ -2078,5 +2425,19 @@ export default {
   width: 448px;
   height: 286px;
   margin: 4px 0;
+}
+
+.cv {
+  width: 448px;
+  height: 286px;
+  margin: 4px 0;
+}
+
+.gone2 {
+  width: 0;
+  height: 0;
+  margin: 0;
+  font-size: 0;
+  line-height: 0;
 }
 </style>

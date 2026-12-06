@@ -3,7 +3,8 @@
 Combined going-out agent for Rokid Glasses: zaisen (Keihan train
 positions) + rain radar in one page, built 2026-11-17 at the
 user's request. Voice launch name: "odekake".
-Agent ID: 39389b0b6c2647648ca84645f2aa0cae (Studio Version 1.0.16;
+Agent ID: 39389b0b6c2647648ca84645f2aa0cae (odk-b16: Studio
+update + device verification pending; previous: Studio Version 1.0.16;
 package 39389b0b6c2647648ca84645f2aa0cae-1796182503679.aix,
 40.11 KB, odk-b15; Studio update done 2026-12-02,
 on-device verified 2026-12-04 (combo footer shows odk-b15;
@@ -58,7 +59,28 @@ reloads the current mode).
 
 ## Build / maintenance
 
-- Current build: **odk-b15** (assembled from zai-b44 + rdr-b14).
+- Current build: **odk-b16** (assembled from zai-b44 + rdr-b15).
+  odk-b16 (2026-12-06, user request): the rdr-b15 instant
+  switching port — the radar frames are prefetched as
+  zlib-compressed green channels (.z), inflated in JS and
+  painted on a <canvas> that now sits beside the <image>
+  in the scroll-view column (kensho vrf-b44 verified a
+  canvas scrolls WITH scroll-view content). Combo's wide
+  frame and radar mode both paint from the shared cache:
+  combo taps and radar taps/swipes repaint with zero new
+  fetches (stub-sim verified end to end: combo +10 paint,
+  combo tap -> +30 from cache, mode switch repaints,
+  radar tap/step from cache). merge.py grew: R_METHODS/
+  R_FIELDS for the b15 engine, paintCurrent setData
+  reroutes + a mode guard (rPaintCurrent redirects to
+  the combo painter outside radar mode), the inflateZlib
+  hoist out of the radar pre-text (a function declaration
+  cannot live inside the merged object literal), canvas
+  class buffers in the shell (rCvClassBuf/rImgClassBuf/
+  rComboCanvasOn) composed by syncDisplay, and the
+  canvas element + .cv/.gone2 styles in the template.
+  A failed .z frame falls back to the PNG <image> in
+  both modes, as in standalone radar.
   odk-b15 (2026-12-02, user request): the rdr-b14
   reachability probes are ported in — while the radar
   frames are not ready, the radar status (combo and
