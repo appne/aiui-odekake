@@ -185,7 +185,24 @@ reloads the current mode).
   verified (cycle 0 -> radarTop -> max -> 0 with a
   wrapped-line fixture, the clamped degenerate cycle
   when the strip is hidden, and the shrink clamp).
-  Studio update + device verification pending.
+  Studio: imported from the laptop staging folder and
+  uploaded by the user; verified in the cloud-2
+  browser (build odk-b22 x1, comboRadarTop x4,
+  stepScroll x0, 2,716 lines), repackaged to Studio
+  1.1.7, package
+  39389b0b6c2647648ca84645f2aa0cae-1796569543129.aix
+  (120.21 KB); the .aix index.ink is BYTE-IDENTICAL
+  to this repo, base_wide byte-identical / base_home
+  pixel-identical. DEVICE-VERIFIED 2026-12-07 (daemon
+  self-drive): footer odk-b22; tap 1 landed with the
+  現在地 status line exactly at the top, tap 2 the
+  bottom (strip fully visible), tap 3 wrapped to the
+  top. Verification pitfall recorded in the
+  aiui_agent_updates skill: the first check ran in
+  the cloud-1 browser, whose per-profile editor draft
+  still held b21, and falsely reported "not imported"
+  — the user's upload had in fact landed; a cloud-2
+  read is decisive when the two disagree.
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:
