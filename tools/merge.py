@@ -342,10 +342,14 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 // 0.8 s (odk-b10/b11; the tap -> swipe switch was removed in
 // odk-b13 at the user's request):
 //   combo  (default): zaisen 'single' lines on top, the radar
-//          wide view below (home/here auto-switch as in radar);
-//          overflow scrolls with swipes (the shell steps the
-//          scroll-view's scroll-top). Tap cycles the radar
-//          forecast 現在 -> +5 -> +10 -> +30 (no +60 here);
+//          wide view below (home/here auto-switch as in radar).
+//          Swipes step the radar forecast through
+//          現在 -> +5 -> +10 -> +20 -> +30 (the combo subset of
+//          the radar offsets; no +45/+60 here), as in radar.
+//          A tap scrolls the column half a screen (the shell
+//          steps the scroll-view's scroll-top); a tap at the
+//          bottom returns to the top (odk-b17; until b16 the
+//          tap cycled the forecast and the swipes scrolled).
 //          BACK reloads both.
 //   zaisen: the zaisen agent as-is.
 //   radar:  the radar agent as-is.
@@ -369,7 +373,7 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 """
 
 SHELL_FIELDS = """  data: {
-    build: 'odk-b16',
+    build: 'odk-b17',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -486,7 +490,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
       for (let k = 0; k < 14 && k < rs.lines.length; k++) patch['L' + k] = rs.lines[k];
       patch.foot = footText;
       patch.status = this.rComboStatusText;
-      patch.hint = 'タップ: 予測 / 往復スワイプ: モード切替';
+      patch.hint = 'タップ: 移動 / スワイプ: 予測 / 往復: モード切替';
       patch.imgSrc = this.rComboImgSrc;
       if (this.rComboCanvasOn) { patch.cvClass = 'cv'; patch.imgClass = 'radar gone2'; }
       // odk-b10: measure the composed column so stepScroll
@@ -524,10 +528,11 @@ SHELL_METHODS = """  // ---- odekake shell ----
     for (let i = 0; i < text.length; i++) w += text.charCodeAt(i) > 0xFF ? fontPx : fontPx * 0.55;
     return Math.max(1, Math.ceil(w / 448));
   },
-  // Combo scrolling (odk-b10): one swipe scrolls about
-  // half the view (169 px of the 338 px scroll-view),
-  // clamped to the measured content end so the display
-  // never scrolls past its bottom.
+  // Combo scrolling (odk-b10; driven by the tap since
+  // odk-b17 — the swipes step the forecast now): one step
+  // scrolls about half the view (169 px of the 338 px
+  // scroll-view), clamped to the measured content end so
+  // the display never scrolls past its bottom.
   stepScroll(down) {
     let v = this.svTopVal + (down ? 169 : -169);
     if (v < 0) v = 0;
@@ -561,11 +566,41 @@ SHELL_METHODS = """  // ---- odekake shell ----
   },
   // Combo radar: the wide view of the current radar mode
   // (home -> 京都駅・広域, here -> 現在地・広域), forecast
-  // offsets limited to 0/+5/+10/+30 (user spec: no +60 in
-  // combo). Mirrors rApplyView's readiness handling.
+  // offsets limited to 0/+5/+10/+20/+30 (user spec: the
+  // combo cycle stops at +30, so the +45/+60 frames the
+  // listener also serves stay radar-mode-only; +20 joined
+  // in odk-b17 when the listener added it). Mirrors
+  // rApplyView's readiness handling.
   rComboFrames() {
-    const list = this.rFrames.filter(f => f.off === 0 || f.off === 5 || f.off === 10 || f.off === 30);
+    const list = this.rFrames.filter(f => f.off === 0 || f.off === 5 || f.off === 10 || f.off === 20 || f.off === 30);
     return list.length ? list : this.rFrames;
+  },
+  // Combo forecast stepping (odk-b17, user request): the
+  // combo swipes now step the forecast like radar's
+  // rStepTime (up = later, down = earlier, clamped at the
+  // ends of the combo subset). Any manual step disarms
+  // the +10 startup default, as a combo tap did until b16.
+  cStepTime(dir) {
+    this._cDefPending = false;
+    const n = this.rComboFrames().length;
+    if (n === 0) return;
+    let i = this.cFIdx + dir;
+    if (i < 0) i = 0;
+    if (i >= n) i = n - 1;
+    this.cFIdx = i;
+    this.rComboView();
+  },
+  // Combo tap (odk-b17): scrolls half a screen down, like
+  // the old down-swipe; at the bottom it returns to the
+  // top. With the current content height one tap toggles
+  // between the top and the bottom.
+  tapScroll() {
+    if (this.svTopVal >= this.comboMaxScroll) {
+      this.svTopVal = 0;
+      this.setData({ svTop: 0 });
+    } else {
+      this.stepScroll(true);
+    }
   },
   rComboView() {
     const key = this.rMode === 'home' ? 'wide' : 'widehere';
@@ -593,8 +628,8 @@ SHELL_METHODS = """  // ---- odekake shell ----
     }
     // odk-b16 (rdr-b15 port): the combo wide frame paints
     // on the shared canvas when its pixels are cached —
-    // a combo tap then repaints instantly, like radar
-    // mode. Only paint while combo is the visible mode;
+    // a combo forecast step then repaints instantly, like
+    // radar mode. Only paint while combo is the visible mode;
     // in other modes just keep the buffers current (the
     // mode-entry rComboView call paints). A failed frame
     // falls back to the PNG <image>, as in rPaintCurrent.
@@ -644,10 +679,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
     this._lastInteractAt = Date.now();
     this._swipePair = null;
     if (this._oMode === 'combo') {
-      this._cDefPending = false;
-      const n = this.rComboFrames().length;
-      if (n > 0) this.cFIdx = (this.cFIdx + 1) % n;
-      this.rComboView();
+      this.tapScroll();
     } else if (this._oMode === 'zaisen') {
       this.zMode = this.zMode === 'single' ? 'focus' : this.zMode === 'focus' ? 'omit' : this.zMode === 'omit' ? 'all' : 'single';
       this.zApplyHead();
@@ -819,7 +851,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
       this._lastInteractAt = Date.now();
       this.clearTapArm();
       event.preventDefault();
-      if (this._oMode === 'combo') this.stepScroll(down);
+      if (this._oMode === 'combo') this.cStepTime(down ? -1 : 1);
       else if (this._oMode === 'zaisen') this.zMove(down ? 1 : -1);
       else this.rStepTime(down ? -1 : 1);
       this.syncDisplay();

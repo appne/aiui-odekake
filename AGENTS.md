@@ -3,13 +3,15 @@
 Combined going-out agent for Rokid Glasses: zaisen (Keihan train
 positions) + rain radar in one page, built 2026-11-17 at the
 user's request. Voice launch name: "odekake".
-Agent ID: 39389b0b6c2647648ca84645f2aa0cae (odk-b16: Studio
+Agent ID: 39389b0b6c2647648ca84645f2aa0cae (odk-b17:
+Studio update + device verification pending; previous:
+odk-b16: Studio
 Version 1.0.18; package
 39389b0b6c2647648ca84645f2aa0cae-1796525729341.aix,
 43.74 KB; Studio repair done and on-device verified
 2026-12-06 — see the odk-b16 entry under Build /
 maintenance for the corruption incident and its
-lessons; previous: Studio Version 1.0.16;
+lessons; before that: Studio Version 1.0.16;
 package 39389b0b6c2647648ca84645f2aa0cae-1796182503679.aix,
 40.11 KB, odk-b15; Studio update done 2026-12-02,
 on-device verified 2026-12-04 (combo footer shows odk-b15;
@@ -41,9 +43,12 @@ user-verified OK 2026-11-20 —
 ## Modes
 
 - **combo** (default): zaisen 'single' lines on top, radar wide
-  view below (home/here auto-switch as in radar); overflow
-  scrolls with swipes. Tap cycles the radar forecast
-  0 -> +5 -> +10 -> +30 (no +60 in combo). BACK reloads both.
+  view below (home/here auto-switch as in radar). Swipes
+  step the radar forecast 0 -> +5 -> +10 -> +20 -> +30
+  (the combo subset; no +45/+60 in combo). A tap scrolls
+  the overflow half a screen; a tap at the bottom returns
+  to the top (odk-b17; until b16 the tap cycled the
+  forecast and the swipes scrolled). BACK reloads both.
 - **zaisen**: the zaisen agent as-is.
 - **radar**: the radar agent as-is.
 
@@ -64,7 +69,25 @@ reloads the current mode).
 
 ## Build / maintenance
 
-- Current build: **odk-b16** (assembled from zai-b44 + rdr-b15).
+- Current build: **odk-b17** (assembled from zai-b44 + rdr-b15).
+  odk-b17 (2026-12-06, user requests): (1) the listener's
+  radar offsets gained +20 and +45 (OFFSETS now
+  0/5/10/20/30/45/60; JMA serves 5-min steps to +60) —
+  radar mode here picks them up automatically, and the
+  combo subset grows to 0/+5/+10/+20/+30 (still capped
+  at +30). Prefetch is now 35 frames (home 14 + here 21).
+  (2) Combo inputs swapped: the swipes step the combo
+  forecast (cStepTime, radar's rStepTime sign convention,
+  clamped, disarms the +10 default) and the tap scrolls
+  (tapScroll: half a screen down; at the bottom it
+  returns to the top — with the current content one tap
+  toggles top<->bottom). Until b16 the tap cycled the
+  forecast and the swipes scrolled. The swipe-pair mode
+  switch is unchanged (both steps stand, then switch).
+  Combo hint: 'タップ: 移動 / スワイプ: 予測 / 往復:
+  モード切替'. Stub-sim verified end to end (subset,
+  +10 default, 35 prefetches, swipe steps both ways,
+  tap toggle, pair switch, radar reaching +45/+60).
   odk-b16 (2026-12-06, user request): the rdr-b15 instant
   switching port — the radar frames are prefetched as
   zlib-compressed green channels (.z), inflated in JS and
