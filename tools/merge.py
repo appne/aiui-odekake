@@ -180,12 +180,11 @@ R_METHODS = [
     ('runProbes', 'rRunProbes'),
     ('probeText', 'rProbeText'),
     ('refreshWait', 'rRefreshWait'),
-    ('postOpenPing', 'rPostOpenPing'),
-    ('pollHomeFresh', 'rPollHomeFresh'),
     ('pollHereBase', 'rPollHereBase'),
-    ('loadMeta', 'rLoadMeta'),
     ('startHere', 'rStartHere'),
     ('hereFailed', 'rHereFailed'),
+    ('wantHint', 'rWantHint'),
+    ('basePix', 'rBasePix'),
     ('pollHere', 'rPollHere'),
     ('applyDefaultFrame', 'rApplyDefaultFrame'),
     ('ensureCtx', 'rEnsureCtx'),
@@ -217,6 +216,10 @@ R_FIELDS = [
     ('_painted', 'rPainted'),
     ('_curKey', 'rCurKey'),
     ('_hereBaseReady', 'rHereBaseReady'),
+    ('_herePartial', 'rHerePartial'),
+    ('_wantView', 'rWantView'),
+    ('_prefView', 'rPrefView'),
+    ('_basePixCache', 'rBasePixCache'),
     ('_lastFrameSrc', 'rLastFrameSrc'),
     ('_homeTimer', 'rHomeTimer'),
     ('_pollTimer', 'rPollTimer'),
@@ -332,6 +335,14 @@ _m = re.search(r'function inflateZlib\(u8, expectedLen\) \{.*?\n\}\n', r_comment
 assert _m, 'inflateZlib not found in radar pre-text'
 r_inflate = _m.group(0)
 r_comment = r_comment.replace(r_inflate, '')
+# rdr-b16 (odk-b19): the embedded Kyoto base maps travel
+# with the radar pre-text the same way: hoist the
+# BASE_B64/BASE_SUM consts and b64ToU8 out of r_comment
+# and emit them beside inflateZlib.
+_m2 = re.search(r'const BASE_B64 = \{.*?function b64ToU8\(s\) \{.*?\n\}\n', r_comment, re.S)
+assert _m2, 'BASE_B64 block not found in radar pre-text'
+r_base_block = _m2.group(0)
+r_comment = r_comment.replace(r_base_block, '')
 
 print('zaisen members:', len(z_members), 'chars; radar members:', len(r_members))
 
@@ -373,7 +384,7 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 """
 
 SHELL_FIELDS = """  data: {
-    build: 'odk-b18',
+    build: 'odk-b19',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -413,6 +424,10 @@ SHELL_FIELDS = """  data: {
   // odk-b13: until the wearer taps, the combo radar starts
   // on the +10 min forecast (same default as rdr-b13).
   _cDefPending: true,
+  // odk-b19: a real rain frame has been displayed in the
+  // combo (canvas or PNG). Until then the combo's Kyoto
+  // stage paints the embedded wide base map instead.
+  _cRealPainted: false,
   rLastReqAtS: 0,
   // ---- display buffers (engines write, syncDisplay reads) ----
   zCenter: 4,
@@ -438,6 +453,11 @@ SHELL_FIELDS = """  data: {
 
 SHELL_METHODS = """  // ---- odekake shell ----
   onLoad() {
+    // odk-b19: the combo is the startup mode — its wide
+    // here frame is what the listener should render first
+    // and what prefetch should centre on.
+    this.rWantView = 'widehere';
+    this.rPrefView = 'widehere';
     this.zOnLoad();
     this.rOnLoad();
     this.syncDisplay();
@@ -617,6 +637,23 @@ SHELL_METHODS = """  // ---- odekake shell ----
     const f = frames[this.cFIdx] || frames[0] || { off: 0, vt: '', display: '' };
     const ready = this.rMode === 'home' ? this.rHomeReady : this.rHereReady;
     if (!ready) {
+      // odk-b19 (rdr-b16 port): in the Kyoto stage, before
+      // any real frame, the combo paints the EMBEDDED wide
+      // base map on its canvas — no network at all. After a
+      // real frame the keep-frame branch below takes over
+      // (a BACK reload must not swap back to the base map).
+      if (this.rMode === 'home' && !this._cRealPainted) {
+        const bim = this.rBasePix('wide');
+        if (bim) {
+          const bctx = this.rEnsureCtx();
+          if (bctx) {
+            bctx.putImageData(bim, 0, 0);
+            this.rComboCanvasOn = true;
+            this.rComboStatusText = label + ' の地図（作成中…）' + this.rProbeText();
+            return;
+          }
+        }
+      }
       if (this.rComboCanvasOn || this.rComboLastSrc) {
         this.rComboStatusText = label + '（更新中…）' + this.rProbeText();
         return;
@@ -641,6 +678,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
       if (ctx) {
         ctx.putImageData(im, 0, 0);
         this.rComboCanvasOn = true;
+        this._cRealPainted = true;
         this.rComboStatusText = status;
         return;
       }
@@ -664,6 +702,7 @@ SHELL_METHODS = """  // ---- odekake shell ----
       this.rComboLastSrc = src;
       this.rComboImgSrc = src;
       this.rComboCanvasOn = false;
+      this._cRealPainted = true;
       this.rComboStatusText = status;
       return;
     }
@@ -702,6 +741,8 @@ SHELL_METHODS = """  // ---- odekake shell ----
     let i = order.indexOf(this._oMode);
     i = (i + dir + order.length) % order.length;
     this._oMode = order[i];
+    this.rWantView = this._oMode === 'combo' ? 'widehere' : '';
+    this.rPrefView = this._oMode === 'combo' ? 'widehere' : '';
     // Every mode starts from its top: combo/zaisen from the
     // column head, radar from its status/hint/image block.
     this.svTopVal = this._oMode === 'radar' ? this.RADAR_TOP : 0;
@@ -978,6 +1019,7 @@ out.append('<script setup>\n')
 out.append(HEADER)
 out.append(z_consts)
 out.append(r_inflate + '\n')
+out.append(r_base_block + '\n')
 out.append('export default {\n')
 out.append(SHELL_FIELDS)
 out.append(z_members + '\n')

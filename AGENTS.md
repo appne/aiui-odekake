@@ -74,6 +74,24 @@ reloads the current mode).
 
 - Current build: **odk-b17** (assembled from zai-b44 + rdr-b15;
   Studio 1.0.19, device-verified).
+  odk-b19 (2026-12-06, user design + approval): the
+  rdr-b16 startup-flow redesign, ported. The combo's
+  Kyoto stage now paints the EMBEDDED wide base map on
+  its canvas (rBasePix('wide'), no network) until the
+  first real frame; _cRealPainted keeps a BACK reload
+  from swapping back to the base. The shell sets
+  rWantView/rPrefView='widehere' in combo mode (cleared
+  in the other modes), so the listener renders the
+  combo's widehere +10 first with an early partial meta,
+  and prefetch centres on widehere (its +10, then its
+  offsets, then the other views from their +10). The
+  rdr-b16 engine changes (want hint, partial-meta
+  accept + retry, zoom carry-over, retired home stage)
+  arrive via the merge; the odk-b18 PNG interim is
+  included. Stub-sim verified end to end (embedded base
+  at open, want=widehere:10, prefetch order, partial ->
+  final, reload guard). Studio/device verification in
+  the same round as rdr-b16.
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:
