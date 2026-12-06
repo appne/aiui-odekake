@@ -387,7 +387,7 @@ function inflateZlib(u8, expectedLen) {
 
 export default {
   data: {
-    build: 'odk-b17',
+    build: 'odk-b18',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -2159,7 +2159,14 @@ export default {
       this.rComboStatusText = status;
       return;
     }
-    if (this.rPixFail[ckey]) {
+    // odk-b18: PNG interim — while the selected frame's
+    // pixels are still queued (or failed), show its PNG,
+    // as rPaintCurrent does on the radar page. Until b17
+    // this branch required pixFail, so after a BACK
+    // reload (which clears the pixel cache) the combo
+    // sat at 読込中…/base map until the wide view's .z
+    // arrived (~8th in the prefetch queue).
+    if (this.rPixFail[ckey] || f.vt) {
       const suffix = f.off ? ('_p' + f.off) : '';
       const q = f.vt ? ('?v=' + f.vt) : '';
       const src = this.rBase + key + suffix + '.png' + q;

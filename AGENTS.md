@@ -72,7 +72,27 @@ reloads the current mode).
 
 ## Build / maintenance
 
-- Current build: **odk-b17** (assembled from zai-b44 + rdr-b15).
+- Current build: **odk-b17** (assembled from zai-b44 + rdr-b15;
+  Studio 1.0.19, device-verified).
+  odk-b18 (2026-12-06, user report + approval): the combo
+  BACK-reload radar display felt slow although the +10
+  default selection itself worked. Measured on device:
+  after a reload, the combo's widehere +10 .z arrived
+  ~7 s after the request even on a listener cache-hit —
+  it is 8th in the prefetch queue (the near view goes
+  first) — and rComboView had NO PNG interim branch
+  (unlike radar's rPaintCurrent), so the combo sat at
+  読込中… until the pixels landed. Fix (merge.py
+  rComboView): the PNG branch now also fires while the
+  pixels are merely pending (`this.rPixFail[ckey] ||
+  f.vt`), so the selected frame's PNG shows as soon as
+  the meta is accepted and the canvas takes over when
+  the .z lands. Stub-sim verified (interim + takeover).
+  SOURCE-ONLY milestone: pushed to GitHub; Studio and
+  device verification fold into the odk-b19 round (the
+  startup-flow redesign the user approved the same day:
+  embedded Kyoto base maps, no home rain set, want-hint
+  generation order — see the radar repo's rdr-b16 plan).
   odk-b17 (2026-12-06, user requests): (1) the listener's
   radar offsets gained +20 and +45 (OFFSETS now
   0/5/10/20/30/45/60; JMA serves 5-min steps to +60) —
