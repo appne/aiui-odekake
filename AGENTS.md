@@ -203,6 +203,32 @@ reloads the current mode).
   still held b21, and falsely reported "not imported"
   — the user's upload had in fact landed; a cloud-2
   read is decisive when the two disagree.
+  odk-b23 (2026-12-10, user request): a pinned clock at
+  the top-right corner in ALL modes (combo / zaisen /
+  radar), whatever the scroll position. Feasibility was
+  probed first in kensho vrf-b45 (device-verified by the
+  user's own screenshots): position:fixed pins an element
+  to the viewport (it stayed while the page scrolled);
+  position:absolute scrolls away with the content; the
+  page viewport is ~360 px tall. Implementation (shell,
+  merge.py): a <text class="pinClock"> sibling AFTER the
+  scroll-view, position:fixed at top/right 6 px, H:MM
+  from pinNow(); syncDisplay refreshes it on every
+  compose and a 20 s interval in onLoad keeps it fresh
+  when nothing repaints. No layout change, so the radar
+  map is not clipped. Stub-sim verified (pin value on
+  load, 20 s refresh, all three modes, midnight "0:00").
+  Studio: imported from the laptop staging folder and
+  uploaded by the user; verified in the cloud-2 browser
+  (build odk-b23 x1, pinClock x6, position:fixed x1,
+  pinNow x4, comboRadarTop x4, 2,740 lines), repackaged
+  to Studio 1.1.9, package
+  39389b0b6c2647648ca84645f2aa0cae-1796863066681.aix
+  (120.95 KB); the .aix index.ink is BYTE-IDENTICAL to
+  this repo, base_wide byte-identical / base_home
+  pixel-identical. Device verification pending the
+  user's resource push (wearer check: clock pinned at
+  the top-right in all modes at every combo stop).
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:
