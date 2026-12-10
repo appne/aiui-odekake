@@ -203,6 +203,31 @@ reloads the current mode).
   still held b21, and falsely reported "not imported"
   — the user's upload had in fact landed; a cloud-2
   read is decisive when the two disagree.
+  odk-b24 (2026-12-10, three user requests): (1) the
+  zai-b45 port - the 10 s reload guard is gone and the
+  failure retry now fires 2 s after the first failure,
+  then every 10 s (see aiui-zaisen zai-b45). (2) The
+  combo forecast cap is LIFTED: combo swipes step the
+  full radar offset set 0/+5/+10/+20/+30/+45/+60
+  (rComboFrames no longer filters; during part of the
+  JMA cycle +60 is unpublished and the list runs one
+  short, as in radar mode). (3) The pinned clock is
+  outlined, as queued under odk-b23: four black copies
+  of the clock text (classes pinSh/pinSh1-4) sit fixed
+  at 1 px offsets behind the green main text. Stub-sim
+  verified (pin clock, combo frames = 7, stepping
+  reaches +60 and clamps, back to 0). Studio: imported
+  from the laptop staging folder and uploaded by the
+  user; verified in the cloud-2 browser (build odk-b24
+  x1, pinClock x10, pinSh x13, position:fixed x2,
+  RETRY_FIRST_MS x4, 2,788 lines), repackaged to
+  Studio 1.1.11, package
+  39389b0b6c2647648ca84645f2aa0cae-1796895885353.aix
+  (121.38 KB); the .aix index.ink is BYTE-IDENTICAL to
+  this repo, base_wide byte-identical / base_home
+  pixel-identical. Device verification pending (footer
+  odk-b24; combo swipe to +45/+60; clock legibility at
+  the second scroll stop).
   odk-b23 (2026-12-10, user request): a pinned clock at
   the top-right corner in ALL modes (combo / zaisen /
   radar), whatever the scroll position. Feasibility was
@@ -230,14 +255,10 @@ reloads the current mode).
   at the office): the clock shows at the top-right in
   all modes. Wearer feedback: at the combo's second
   stop (radar block top) the clock overlaps the rain
-  radar and is a little hard to read. PENDING for the
+  radar and is a little hard to read. Queued for the
   next odekake build (user 2026-12-10: fold it into the
   next update, do NOT ship an update just for this):
-  outline the pinned clock — e.g. black copies of the
-  text fixed at 1 px offsets behind the green main text
-  (the weather strip's canvas outline approach, ported
-  to fixed text elements), or a black background if the
-  runtime takes one on text.
+  outline the pinned clock. DONE in odk-b24 below.
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:
