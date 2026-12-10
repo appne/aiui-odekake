@@ -225,9 +225,10 @@ reloads the current mode).
   39389b0b6c2647648ca84645f2aa0cae-1796895885353.aix
   (121.38 KB); the .aix index.ink is BYTE-IDENTICAL to
   this repo, base_wide byte-identical / base_home
-  pixel-identical. Device verification pending (footer
-  odk-b24; combo swipe to +45/+60; clock legibility at
-  the second scroll stop).
+  pixel-identical. DEVICE-VERIFIED 2026-12-10 (user):
+  footer odk-b24, combo swipes reach +45/+60, and the
+  outlined pinned clock reads fine at the second
+  scroll stop.
   odk-b23 (2026-12-10, user request): a pinned clock at
   the top-right corner in ALL modes (combo / zaisen /
   radar), whatever the scroll position. Feasibility was
