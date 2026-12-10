@@ -226,9 +226,18 @@ reloads the current mode).
   39389b0b6c2647648ca84645f2aa0cae-1796863066681.aix
   (120.95 KB); the .aix index.ink is BYTE-IDENTICAL to
   this repo, base_wide byte-identical / base_home
-  pixel-identical. Device verification pending the
-  user's resource push (wearer check: clock pinned at
-  the top-right in all modes at every combo stop).
+  pixel-identical. DEVICE-VERIFIED 2026-12-10 (user,
+  at the office): the clock shows at the top-right in
+  all modes. Wearer feedback: at the combo's second
+  stop (radar block top) the clock overlaps the rain
+  radar and is a little hard to read. PENDING for the
+  next odekake build (user 2026-12-10: fold it into the
+  next update, do NOT ship an update just for this):
+  outline the pinned clock — e.g. black copies of the
+  text fixed at 1 px offsets behind the green main text
+  (the weather strip's canvas outline approach, ported
+  to fixed text elements), or a black background if the
+  runtime takes one on text.
   odk-b18 (2026-12-06, user report + approval): the combo
   BACK-reload radar display felt slow although the +10
   default selection itself worked. Measured on device:
