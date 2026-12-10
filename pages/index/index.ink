@@ -11,9 +11,11 @@
 // odk-b13 at the user's request):
 //   combo  (default): zaisen 'single' lines on top, the radar
 //          wide view below (home/here auto-switch as in radar).
-//          Swipes step the radar forecast through
-//          現在 -> +5 -> +10 -> +20 -> +30 (the combo subset of
-//          the radar offsets; no +45/+60 here), as in radar.
+//          Swipes step the radar forecast through the full
+//          radar offset set 現在 -> +5 -> +10 -> +20 -> +30 ->
+//          +45 -> +60 (until odk-b23 the combo stopped at
+//          +30; the cap was lifted in odk-b24 at the user's
+//          request).
 //          A tap scrolls the column half a screen (the shell
 //          steps the scroll-view's scroll-top); a tap at the
 //          bottom returns to the top (odk-b17; until b16 the
@@ -156,6 +158,15 @@
 // on the nearest station when it changed, even after manual
 // scrolling. The 90 s auto-reload ticks and the failure
 // retry do NOT probe location.
+// zai-b45: two user requests (2026-12-10). (A) The 10 s
+// reload guard (RELOAD_GUARD_MS, zai-b35) is REMOVED: it
+// was added when the reload action still doubled as the
+// display-mode change; mode changes live on the tap now,
+// so a reload always fetches. (B) Failure retry pacing:
+// the first retry fires 2 s after a failure
+// (RETRY_FIRST_MS); while failures keep chaining, later
+// retries stay at RETRY_MS (10 s). The streak resets on
+// the next success (zClearRetry).
 // zai-b36: a stopped train is also shown as an overtake wait
 // ([[...]]) when another train in the same direction has an
 // earlier countdown at that station (zIsCountdownOvertake) — e.g.
@@ -231,7 +242,7 @@ const URL_TT = 'https://www.keihan.co.jp/zaisen-up/startTimeList.json';
 // published), so 90 s stays clear of hammering it while missing little.
 const RELOAD_MS = 90 * 1000;
 const RETRY_MS = 10 * 1000;
-const RELOAD_GUARD_MS = 10 * 1000;
+const RETRY_FIRST_MS = 2 * 1000;
 const RELOAD_WINDOW_MS = 10 * 60 * 1000;
 const RELOAD_MARKS = ['①', '②', '③', '④', '⑤', '⑥', '⑦', '⑧', '⑨', '⑩'];
 // Abbreviations for the next-trains display on each station line,
@@ -387,7 +398,7 @@ function inflateZlib(u8, expectedLen) {
 
 export default {
   data: {
-    build: 'odk-b23',
+    build: 'odk-b24',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -475,12 +486,12 @@ export default {
   zTrains: [],
   zTt: null,
   zTtLastTry: 0,
-  zLastFetch: 0,
   zPosAt: 0,
   zHeadBase: '在線 読込中...',
   zReloadUntil: 0,
   zReloadTimer: null,
   zRetryTimer: null,
+  _failStreak: 0,
   zClockTimer: null,
   zDelay: {},
   zPosByWdf: {},
@@ -556,28 +567,35 @@ export default {
     this.zReloadTimer = null;
     this.zClearRetry();
   },
-  // (zai-b35) Failure retry: one extra reload RETRY_MS after a
-  // failed load. The retry chains while loads keep failing (each
-  // failure schedules the next one) and is cancelled by the next
-  // success or when the auto-reload window ends. A failure
-  // replaces a still-pending retry rather than dropping its own:
-  // otherwise a retry that comes due in the same instant as a
-  // regular tick would be swallowed by the reload guard and the
-  // chain would silently break back to the 90-second cadence.
+  // (zai-b35) Failure retry: one extra reload after a failed
+  // load. The retry chains while loads keep failing (each
+  // failure schedules the next one) and is cancelled by the
+  // next success or when the auto-reload window ends. A
+  // failure replaces a still-pending retry rather than
+  // dropping its own. (zai-b45) Pacing: the first retry of
+  // a failure streak fires after RETRY_FIRST_MS (2 s);
+  // chained retries use RETRY_MS (10 s). zClearRetry resets
+  // the streak, so zScheduleRetry clears its pending timer
+  // inline instead of routing through zClearRetry.
   zScheduleRetry() {
     if (!this.zAutoActive()) return;
     if (typeof setTimeout === 'undefined') return;
-    this.zClearRetry();
+    const delay = this._failStreak > 0 ? RETRY_MS : RETRY_FIRST_MS;
+    this._failStreak++;
+    if (this.zRetryTimer != null && typeof clearTimeout !== 'undefined') {
+      clearTimeout(this.zRetryTimer);
+    }
     this.zRetryTimer = setTimeout(() => {
       this.zRetryTimer = null;
       if (this.zAutoActive()) this.zFetchData();
-    }, RETRY_MS);
+    }, delay);
   },
   zClearRetry() {
     if (this.zRetryTimer != null && typeof clearTimeout !== 'undefined') {
       clearTimeout(this.zRetryTimer);
     }
     this.zRetryTimer = null;
+    this._failStreak = 0;
   },
   zNoteFetchFailure() {
     this.zFailHead();
@@ -824,9 +842,6 @@ export default {
     this.zHeadBase = '読込失敗' + (this.zLastOkHm ? ' 最終' + this.zLastOkHm : '');
   },
   zFetchData() {
-    const now = Date.now();
-    if (now - this.zLastFetch < RELOAD_GUARD_MS) return;
-    this.zLastFetch = now;
     this.zHeadBase = '在線 読込中...';
     this.zApplyHead();
     try {
@@ -2126,15 +2141,17 @@ export default {
     this.syncDisplay();
   },
   // Combo radar: the wide view of the current radar mode
-  // (home -> 京都駅・広域, here -> 現在地・広域), forecast
-  // offsets limited to 0/+5/+10/+20/+30 (user spec: the
-  // combo cycle stops at +30, so the +45/+60 frames the
-  // listener also serves stay radar-mode-only; +20 joined
-  // in odk-b17 when the listener added it). Mirrors
-  // rApplyView's readiness handling.
+  // (home -> 京都駅・広域, here -> 現在地・広域). Until
+  // odk-b23 the forecast offsets were limited to
+  // 0/+5/+10/+20/+30 (the +45/+60 frames stayed
+  // radar-mode-only); odk-b24 lifts the cap at the user's
+  // request - the combo now steps through the same full
+  // offset set as radar mode. During part of the JMA
+  // publication cycle the +60 frame is not out yet, so
+  // the list simply runs one short, as in radar mode.
+  // Mirrors rApplyView's readiness handling.
   rComboFrames() {
-    const list = this.rFrames.filter(f => f.off === 0 || f.off === 5 || f.off === 10 || f.off === 20 || f.off === 30);
-    return list.length ? list : this.rFrames;
+    return this.rFrames;
   },
   // Combo forecast stepping (odk-b17, user request): the
   // combo swipes now step the forecast like radar's
@@ -2644,6 +2661,10 @@ export default {
     <canvas id="cv" width="448" height="286" class="{{ cvClass }}"></canvas>
     <canvas id="cv2" width="448" height="204" class="{{ wxClass }}"></canvas>
     </scroll-view>
+    <text class="pinSh pinSh1">{{ pinClock }}</text>
+    <text class="pinSh pinSh2">{{ pinClock }}</text>
+    <text class="pinSh pinSh3">{{ pinClock }}</text>
+    <text class="pinSh pinSh4">{{ pinClock }}</text>
     <text class="pinClock">{{ pinClock }}</text>
   </view>
 </page>
@@ -2670,6 +2691,33 @@ export default {
   color: #40FF5E;
   font-size: 15px;
   line-height: 20px;
+}
+
+.pinSh {
+  position: fixed;
+  color: #000000;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.pinSh1 {
+  top: 5px;
+  right: 6px;
+}
+
+.pinSh2 {
+  top: 7px;
+  right: 6px;
+}
+
+.pinSh3 {
+  top: 6px;
+  right: 5px;
+}
+
+.pinSh4 {
+  top: 6px;
+  right: 7px;
 }
 
 .head {

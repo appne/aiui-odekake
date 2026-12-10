@@ -344,9 +344,11 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 // odk-b13 at the user's request):
 //   combo  (default): zaisen 'single' lines on top, the radar
 //          wide view below (home/here auto-switch as in radar).
-//          Swipes step the radar forecast through
-//          現在 -> +5 -> +10 -> +20 -> +30 (the combo subset of
-//          the radar offsets; no +45/+60 here), as in radar.
+//          Swipes step the radar forecast through the full
+//          radar offset set 現在 -> +5 -> +10 -> +20 -> +30 ->
+//          +45 -> +60 (until odk-b23 the combo stopped at
+//          +30; the cap was lifted in odk-b24 at the user's
+//          request).
 //          A tap scrolls the column half a screen (the shell
 //          steps the scroll-view's scroll-top); a tap at the
 //          bottom returns to the top (odk-b17; until b16 the
@@ -374,7 +376,7 @@ HEADER = """// odekake (おでかけ): zaisen + rain radar in one agent, for
 """
 
 SHELL_FIELDS = """  data: {
-    build: 'odk-b23',
+    build: 'odk-b24',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -601,15 +603,17 @@ SHELL_METHODS = """  // ---- odekake shell ----
     this.syncDisplay();
   },
   // Combo radar: the wide view of the current radar mode
-  // (home -> 京都駅・広域, here -> 現在地・広域), forecast
-  // offsets limited to 0/+5/+10/+20/+30 (user spec: the
-  // combo cycle stops at +30, so the +45/+60 frames the
-  // listener also serves stay radar-mode-only; +20 joined
-  // in odk-b17 when the listener added it). Mirrors
-  // rApplyView's readiness handling.
+  // (home -> 京都駅・広域, here -> 現在地・広域). Until
+  // odk-b23 the forecast offsets were limited to
+  // 0/+5/+10/+20/+30 (the +45/+60 frames stayed
+  // radar-mode-only); odk-b24 lifts the cap at the user's
+  // request - the combo now steps through the same full
+  // offset set as radar mode. During part of the JMA
+  // publication cycle the +60 frame is not out yet, so
+  // the list simply runs one short, as in radar mode.
+  // Mirrors rApplyView's readiness handling.
   rComboFrames() {
-    const list = this.rFrames.filter(f => f.off === 0 || f.off === 5 || f.off === 10 || f.off === 20 || f.off === 30);
-    return list.length ? list : this.rFrames;
+    return this.rFrames;
   },
   // Combo forecast stepping (odk-b17, user request): the
   // combo swipes now step the forecast like radar's
@@ -1118,6 +1122,10 @@ TEMPLATE = """<page>
     <canvas id="cv" width="448" height="286" class="{{ cvClass }}"></canvas>
     <canvas id="cv2" width="448" height="204" class="{{ wxClass }}"></canvas>
     </scroll-view>
+    <text class="pinSh pinSh1">{{ pinClock }}</text>
+    <text class="pinSh pinSh2">{{ pinClock }}</text>
+    <text class="pinSh pinSh3">{{ pinClock }}</text>
+    <text class="pinSh pinSh4">{{ pinClock }}</text>
     <text class="pinClock">{{ pinClock }}</text>
   </view>
 </page>
@@ -1144,6 +1152,33 @@ TEMPLATE = """<page>
   color: #40FF5E;
   font-size: 15px;
   line-height: 20px;
+}
+
+.pinSh {
+  position: fixed;
+  color: #000000;
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.pinSh1 {
+  top: 5px;
+  right: 6px;
+}
+
+.pinSh2 {
+  top: 7px;
+  right: 6px;
+}
+
+.pinSh3 {
+  top: 6px;
+  right: 5px;
+}
+
+.pinSh4 {
+  top: 6px;
+  right: 7px;
 }
 
 .head {
