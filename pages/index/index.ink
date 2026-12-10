@@ -387,7 +387,7 @@ function inflateZlib(u8, expectedLen) {
 
 export default {
   data: {
-    build: 'odk-b22',
+    build: 'odk-b23',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -403,7 +403,8 @@ export default {
     imgClass: 'radar',
     cvClass: 'cv gone2',
     wxClass: 'cv2 gone2',
-    svTop: 0
+    svTop: 0,
+    pinClock: ''
   },
   // ---- odekake shell state ----
   _oMode: 'combo',
@@ -421,6 +422,8 @@ export default {
   // 19+3 = 22.
   svTopVal: 0,
   RADAR_TOP: 22,
+  // odk-b23: pinned clock refresh timer (see pinNow).
+  _pinTimer: null,
   // Furthest the combo column may scroll (content height
   // minus the 338 px view), recomputed by syncDisplay.
   comboMaxScroll: 0,
@@ -1992,8 +1995,12 @@ export default {
     this.zOnLoad();
     this.rOnLoad();
     this.syncDisplay();
+    // odk-b23: keep the pinned clock fresh even when
+    // nothing else repaints (user request 2026-12-10).
+    this._pinTimer = setInterval(() => { this.setData({ pinClock: this.pinNow() }); }, 20000);
   },
   onUnload() {
+    if (this._pinTimer) { clearInterval(this._pinTimer); this._pinTimer = null; }
     this.zOnUnload();
     this.rStopTimers();
     this.clearTapArm();
@@ -2014,8 +2021,14 @@ export default {
   // position (svTopVal) so engine updates never move the
   // view. In radar mode svTopVal points at the radar block,
   // so the '' zaisen slots above it are scrolled past.
+  // odk-b23: current time as H:MM for the pinned clock.
+  pinNow() {
+    const d = new Date();
+    const m = d.getMinutes();
+    return d.getHours() + ':' + (m < 10 ? '0' : '') + m;
+  },
   syncDisplay() {
-    const patch = { head: '', status: '', hint: '', imgSrc: '', foot: '', svTop: this.svTopVal, imgClass: 'radar', cvClass: 'cv gone2', wxClass: 'cv2 gone2' };
+    const patch = { head: '', status: '', hint: '', imgSrc: '', foot: '', svTop: this.svTopVal, imgClass: 'radar', cvClass: 'cv gone2', wxClass: 'cv2 gone2', pinClock: this.pinNow() };
     for (let k = 0; k < 14; k++) patch['L' + k] = '';
     if (this._oMode === 'zaisen') {
       patch.head = this.zHeadText;
@@ -2631,6 +2644,7 @@ export default {
     <canvas id="cv" width="448" height="286" class="{{ cvClass }}"></canvas>
     <canvas id="cv2" width="448" height="204" class="{{ wxClass }}"></canvas>
     </scroll-view>
+    <text class="pinClock">{{ pinClock }}</text>
   </view>
 </page>
 
@@ -2647,6 +2661,15 @@ export default {
 .sv {
   width: 448px;
   height: 338px;
+}
+
+.pinClock {
+  position: fixed;
+  top: 6px;
+  right: 6px;
+  color: #40FF5E;
+  font-size: 15px;
+  line-height: 20px;
 }
 
 .head {
