@@ -9,8 +9,16 @@
 // modes, switched by an opposite-direction swipe pair within
 // 0.8 s (odk-b10/b11; the tap -> swipe switch was removed in
 // odk-b13 at the user's request):
-//   combo  (default): zaisen 'single' lines on top, the radar
-//          wide view below (home/here auto-switch as in radar).
+//   combo  (default): page 1 is a one-screen summary - the
+//          zaisen 'single' lines on top, then (odk-b25) a
+//          block with the radar wide view downsampled on
+//          the left and the hourly weather as two vertical
+//          columns on the right; no footer, no radar header
+//          or hints on page 1, and the build rides in the
+//          header line. Tapping scrolls to the full-size
+//          radar (page 2) and the weather strip (page 3),
+//          unchanged. The summary block shrinks when the
+//          zaisen lines grow, so page 1 always fits.
 //          Swipes step the radar forecast through the full
 //          radar offset set 現在 -> +5 -> +10 -> +20 -> +30 ->
 //          +45 -> +60 (until odk-b23 the combo stopped at
@@ -28,7 +36,7 @@
 // press within 3 s of the last reload or of the last tap/swipe
 // passes through (exit); otherwise it reloads the current
 // mode (both engines in combo).
-// ASSEMBLED by tools/merge.py from aiui-zaisen (zai-b44) and
+// ASSEMBLED by tools/merge.py from aiui-zaisen (zai-b45) and
 // aiui-radar (rdr-b15): engine identifiers are prefixed (z*/r*)
 // and their setData calls write display buffers that
 // syncDisplay() composes per mode. Port fixes by editing the
@@ -398,7 +406,7 @@ function inflateZlib(u8, expectedLen) {
 
 export default {
   data: {
-    build: 'odk-b24',
+    build: 'odk-b25',
     head: 'おでかけ 読込中…',
     L0: '', L1: '', L2: '', L3: '', L4: '', L5: '', L6: '', L7: '',
     L8: '', L9: '', L10: '', L11: '', L12: '', L13: '',
@@ -414,6 +422,7 @@ export default {
     imgClass: 'radar',
     cvClass: 'cv gone2',
     wxClass: 'cv2 gone2',
+    p1Class: 'cv1 gone2',
     svTop: 0,
     pinClock: ''
   },
@@ -461,6 +470,18 @@ export default {
   _wxBusy: false,
   _wxShown: false,
   _wxCtx: null,
+  // odk-b25: combo page-1 summary block (canvas cv1).
+  // _p1Frame is the last combo frame's ImageData (null
+  // until the first real frame paints); _p1DrawH is the
+  // block's drawable height, recomputed by syncDisplay
+  // from the zaisen line count so page 1 fits one screen
+  // with the train lines at full size. _p1Sig plus
+  // _p1PaintedFrame guard redundant repaints.
+  _p1Ctx: null,
+  _p1Frame: null,
+  _p1PaintedFrame: null,
+  _p1DrawH: 192,
+  _p1Sig: '',
   rLastReqAtS: 0,
   // ---- display buffers (engines write, syncDisplay reads) ----
   zCenter: 4,
@@ -2043,7 +2064,7 @@ export default {
     return d.getHours() + ':' + (m < 10 ? '0' : '') + m;
   },
   syncDisplay() {
-    const patch = { head: '', status: '', hint: '', imgSrc: '', foot: '', svTop: this.svTopVal, imgClass: 'radar', cvClass: 'cv gone2', wxClass: 'cv2 gone2', pinClock: this.pinNow() };
+    const patch = { head: '', status: '', hint: '', imgSrc: '', foot: '', svTop: this.svTopVal, imgClass: 'radar', cvClass: 'cv gone2', wxClass: 'cv2 gone2', p1Class: 'cv1 gone2', pinClock: this.pinNow() };
     for (let k = 0; k < 14; k++) patch['L' + k] = '';
     if (this._oMode === 'zaisen') {
       patch.head = this.zHeadText;
@@ -2057,42 +2078,42 @@ export default {
       patch.imgClass = this.rImgClassBuf;
       patch.cvClass = this.rCvClassBuf;
     } else {
-      patch.head = this.zHeadText;
+      // odk-b25: page 1 header carries the build (the combo
+      // footer is gone - user request 2026-12-11; until
+      // odk-b24 the footer held clock + build below the
+      // lines). patch.foot stays '' and collapses.
+      patch.head = this.zHeadText + ' ' + this.data.build;
       const rs = this.zRenderSingle(this.zParsedTrains());
-      // The footer sits in the .foot element (odk-b9, as in
-      // zai-b42); the '' slots below the single lines collapse
-      // via their bound classes, so nothing pushes it down.
-      // odk-b14 (user request 2026-12-01): the combo footer
-      // also carries the odekake build, at the same .foot
-      // position where zaisen mode shows its build.
-      const footText = [this.zClockText, this.zFootText, this.data.build].filter(Boolean).join(' ');
       for (let k = 0; k < 14 && k < rs.lines.length; k++) patch['L' + k] = rs.lines[k];
-      patch.foot = footText;
       patch.status = this.rComboStatusText;
       patch.hint = 'タップ: 移動 / スワイプ: 予測 / 往復: モード切替';
       patch.imgSrc = this.rComboImgSrc;
+      patch.p1Class = 'cv1';
       if (this.rComboCanvasOn) { patch.cvClass = 'cv'; patch.imgClass = 'radar gone2'; }
       patch.wxClass = this._wxShown ? 'cv2' : 'cv2 gone2';
       // odk-b10: measure the composed column so the tap
       // stops can clamp at the content end — the bottom of
       // the radar image must never scroll above the bottom
-      // of the screen. Heights: head 19+3, line 20/row, foot
-      // 17/row + 3 margin, status 22, hint 16, image
+      // of the screen. Heights: head 19+3, line 20/row,
+      // page-1 block 208 + 8 margin (odk-b25; the combo
+      // footer is gone), status 22, hint 16, image
       // 286 + 8 margin. Wrapped rows are estimated from
       // character widths (full-width = font size,
       // half-width = ~0.55x).
-      let hgt = 22 + 22 + 16 + ((patch.imgSrc || this.rComboCanvasOn) ? 294 : 0) + (this._wxShown ? 212 : 0);
-      for (let k = 0; k < 14; k++) if (patch['L' + k]) hgt += 20 * this.estRows(patch['L' + k], 19);
-      if (patch.foot) hgt += 3 + 17 * this.estRows(patch.foot, 15);
+      let linesH = 0;
+      for (let k = 0; k < 14; k++) if (patch['L' + k]) linesH += 20 * this.estRows(patch['L' + k], 19);
+      let hgt = 22 + linesH + 216 + 22 + 16 + ((patch.imgSrc || this.rComboCanvasOn) ? 294 : 0) + (this._wxShown ? 212 : 0);
       this.comboMaxScroll = Math.max(0, hgt - 338);
       // odk-b22: the radar block top (the status / 現在地
       // line) from the same model: head 22 + the visible
-      // single lines + the foot. It is the combo tap's
-      // middle stop, so it moves with the train count.
-      let rTop = 22;
-      for (let k = 0; k < 14; k++) if (patch['L' + k]) rTop += 20 * this.estRows(patch['L' + k], 19);
-      if (patch.foot) rTop += 3 + 17 * this.estRows(patch.foot, 15);
-      this.comboRadarTop = Math.min(rTop, this.comboMaxScroll);
+      // single lines + the page-1 block. It is the combo
+      // tap's middle stop, so it moves with the train count.
+      this.comboRadarTop = Math.min(22 + linesH + 216, this.comboMaxScroll);
+      // odk-b25: page 1 must fit the 338 px view with the
+      // train lines at full size (user priority), so the
+      // summary block's drawable height is whatever the
+      // head + lines leave, capped at the canvas height.
+      this._p1DrawH = Math.max(120, Math.min(200, 312 - linesH));
       // If the content shrank under the current position,
       // pull the view back to the end.
       if (this.svTopVal > this.comboMaxScroll) {
@@ -2107,6 +2128,10 @@ export default {
     for (let k = 0; k < 14; k++) patch['L' + k + 'c'] = patch['L' + k] ? 'line' : 'line gone';
     patch.footc = patch.foot ? 'foot' : 'foot gone';
     this.setData(patch);
+    // odk-b25: repaint the page-1 block when its drawable
+    // height changed under a new line count (the signature
+    // guard inside makes this a no-op otherwise).
+    if (this._oMode === 'combo') this.p1Paint();
   },
   // Rough wrapped-row count for a text at a given font
   // size in the 448 px column (odk-b10, for the combo
@@ -2217,6 +2242,7 @@ export default {
               this._wxAt = Date.now();
               this._wxShown = true;
               this.wxDraw();
+              this.p1Paint();
               this.syncDisplay();
             }
           } catch (e) {}
@@ -2352,6 +2378,172 @@ export default {
       }
     }
   },
+  // ---- combo page-1 summary block (odk-b25) ----
+  // One-screen summary under the zaisen lines: the current
+  // wide frame downsampled on the left (clouds readable,
+  // baked text not - user-accepted 2026-12-11) and the
+  // hourly weather as two vertical columns on the right
+  // (now+6h, today 18:00+6h, same data as the strip).
+  // _p1DrawH (set by syncDisplay) shrinks with the train
+  // line count so page 1 always fits; the canvas itself
+  // is a fixed 448x208 and only its top _p1DrawH rows are
+  // drawn. Before the first real frame (base-map stage,
+  // whose PNG cannot be decoded in-page) the radar area
+  // shows a loading note; a keep-frame interim keeps the
+  // previous small frame, like the full-size painter.
+  p1Paint() {
+    if (this._oMode !== 'combo') return;
+    const drawH = this._p1DrawH || 192;
+    const sig = drawH + '|' + this._wxAt + '|' + (this._p1Frame ? 'f' : '-');
+    if (sig === this._p1Sig && this._p1PaintedFrame === this._p1Frame) return;
+    let ctx = this._p1Ctx;
+    if (!ctx) {
+      try { ctx = wx.createCanvasContext('cv1'); } catch (e) { return; }
+      if (!ctx) return;
+      this._p1Ctx = ctx;
+    }
+    this._p1Sig = sig;
+    this._p1PaintedFrame = this._p1Frame;
+    ctx.fillStyle = '#000000';
+    ctx.fillRect(0, 0, 448, 208);
+    const radarW = Math.min(288, Math.floor(drawH * 448 / 286));
+    const radarH = Math.floor(radarW * 286 / 448);
+    if (this._p1Frame) {
+      const small = this.p1Downsample(ctx, this._p1Frame, radarW, radarH);
+      if (small) ctx.putImageData(small, 6, 0);
+    } else {
+      this.p1Text(ctx, 'レーダー読込中…', 6 + radarW / 2, drawH / 2, 13, true);
+    }
+    if (!this._wxHours) return;
+    const byLt = {};
+    for (let i = 0; i < this._wxHours.length; i++) byLt[this._wxHours[i].lt] = this._wxHours[i];
+    const pad = (n) => (n < 10 ? '0' : '') + n;
+    const keyOf = (d) => d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + 'T' + pad(d.getHours());
+    const now = new Date();
+    const x0 = 6 + radarW + 8;
+    const colW = Math.floor((442 - x0 - 4) / 2);
+    const rowH = drawH / 6;
+    for (let c = 0; c < 2; c++) {
+      const x = x0 + c * (colW + 4);
+      for (let r = 0; r < 6; r++) {
+        const d = new Date(now.getTime());
+        if (c === 0) d.setHours(d.getHours() + r);
+        else d.setHours(18 + r, 0, 0, 0);
+        const y = r * rowH;
+        const h = byLt[keyOf(d)];
+        ctx.fillStyle = '#0A2A12';
+        ctx.fillRect(x, y, colW, rowH - 3);
+        if (h && h.p > 0) {
+          ctx.fillStyle = '#1E9E42';
+          ctx.fillRect(x, y, colW * Math.min(100, h.p) / 100, rowH - 3);
+        }
+        this.p1Text(ctx, d.getHours() + '時', x + 4, y + 13, 12, false);
+        if (h) {
+          this.p1Icon(ctx, h.c, x + colW - 15, y + 11);
+          this.p1Text(ctx, (h.p >= 0 ? h.p + '%' : '--%') + ' ' + h.t + '°', x + 4, y + rowH - 6, 12, false);
+        } else {
+          this.p1Text(ctx, '--', x + 4, y + rowH - 6, 12, false);
+        }
+      }
+    }
+  },
+  p1Text(ctx, s, x, y, size, center) {
+    try { ctx.font = size + 'px sans-serif'; } catch (e) {}
+    if (ctx.setFontSize) { try { ctx.setFontSize(size); } catch (e) {} }
+    let tx = x;
+    if (center) {
+      let w = 0;
+      try { w = ctx.measureText(s).width; } catch (e) {}
+      if (w) tx = x - w / 2;
+    }
+    ctx.fillStyle = '#40FF5E';
+    ctx.fillText(s, tx, y);
+  },
+  // wxIcon geometry at 0.62 scale for the narrow columns.
+  p1Icon(ctx, code, cx, cy) {
+    const k = 0.62;
+    ctx.fillStyle = '#40FF5E';
+    const sun = (ox, oy, s) => {
+      ctx.beginPath(); ctx.arc(cx + ox, cy + oy, 6 * s, 0, Math.PI * 2); ctx.fill();
+      for (let i = 0; i < 8; i++) {
+        const a = i * Math.PI / 4;
+        ctx.save();
+        ctx.translate(cx + ox, cy + oy);
+        ctx.rotate(a);
+        ctx.fillRect(8 * s, -1 * s, 4 * s, 2 * s);
+        ctx.restore();
+      }
+    };
+    if (code === 0 || code === 1) { sun(0, 0, k); return; }
+    if (code === 2) { sun(-7 * k, -6 * k, 0.75 * k); this.wxCloud(ctx, cx + 3 * k, cy + 5 * k, 0.85 * k); return; }
+    this.wxCloud(ctx, cx, cy - 2 * k, k);
+    if (code === 45 || code === 48) {
+      ctx.fillRect(cx - 13 * k, cy + 12 * k, 26 * k, 2);
+      ctx.fillRect(cx - 10 * k, cy + 17 * k, 20 * k, 2);
+      return;
+    }
+    if (code === 95 || code === 96 || code === 99) {
+      ctx.beginPath();
+      ctx.moveTo(cx + 2 * k, cy + 8 * k);
+      ctx.lineTo(cx - 4 * k, cy + 18 * k);
+      ctx.lineTo(cx + 1 * k, cy + 18 * k);
+      ctx.lineTo(cx - 2 * k, cy + 26 * k);
+      ctx.lineTo(cx + 6 * k, cy + 15 * k);
+      ctx.lineTo(cx + 1 * k, cy + 15 * k);
+      ctx.closePath();
+      ctx.fill();
+      return;
+    }
+    const snow = (code >= 71 && code <= 77) || code === 85 || code === 86;
+    for (let i = -1; i <= 1; i++) {
+      const dx = i * 10 * k;
+      if (snow) {
+        ctx.save();
+        ctx.translate(cx + dx, cy + 14 * k);
+        ctx.fillRect(-1, -5 * k, 2, 10 * k);
+        ctx.rotate(Math.PI / 3);
+        ctx.fillRect(-1, -5 * k, 2, 10 * k);
+        ctx.rotate(Math.PI / 3);
+        ctx.fillRect(-1, -5 * k, 2, 10 * k);
+        ctx.restore();
+      } else {
+        ctx.save();
+        ctx.translate(cx + dx, cy + 10 * k);
+        ctx.rotate(0.35);
+        ctx.fillRect(-1, 0, 2, 9 * k);
+        ctx.restore();
+      }
+    }
+  },
+  // Area-average downsample of a 448x286 frame (green
+  // channel only; frames are (0,G,0,255) by construction).
+  p1Downsample(ctx, im, dw, dh) {
+    let out;
+    try { out = ctx.createImageData(dw, dh); } catch (e) { return null; }
+    const sd = im.data, dd = out.data;
+    const SW = 448, SH = 286;
+    for (let y = 0; y < dh; y++) {
+      const sy0 = Math.floor(y * SH / dh);
+      let sy1 = Math.floor((y + 1) * SH / dh);
+      if (sy1 <= sy0) sy1 = sy0 + 1;
+      for (let x = 0; x < dw; x++) {
+        const sx0 = Math.floor(x * SW / dw);
+        let sx1 = Math.floor((x + 1) * SW / dw);
+        if (sx1 <= sx0) sx1 = sx0 + 1;
+        let sum = 0, n = 0;
+        for (let sy = sy0; sy < sy1; sy++) {
+          let j = (sy * SW + sx0) * 4 + 1;
+          for (let sx = sx0; sx < sx1; sx++) { sum += sd[j]; j += 4; n++; }
+        }
+        const o = (y * dw + x) * 4;
+        dd[o] = 0;
+        dd[o + 1] = Math.round(sum / n);
+        dd[o + 2] = 0;
+        dd[o + 3] = 255;
+      }
+    }
+    return out;
+  },
   rComboView() {
     this.wxFetch();
     const key = this.rMode === 'home' ? 'wide' : 'widehere';
@@ -2405,11 +2597,14 @@ export default {
         this.rComboCanvasOn = true;
         this._cRealPainted = true;
         this.rComboStatusText = status;
+        this._p1Frame = im;
+        this.p1Paint();
         return;
       }
       this.rPixFail[ckey] = true;
     }
     if (im && this._oMode !== 'combo') {
+      this._p1Frame = im;
       this.rComboStatusText = status;
       return;
     }
@@ -2655,6 +2850,7 @@ export default {
     <text class="{{ L12c }}">{{ L12 }}</text>
     <text class="{{ L13c }}">{{ L13 }}</text>
     <text class="{{ footc }}">{{ foot }}</text>
+    <canvas id="cv1" width="448" height="208" class="{{ p1Class }}"></canvas>
     <text class="sub">{{ status }}</text>
     <text class="hint">{{ hint }}</text>
     <image class="{{ imgClass }}" src="{{ imgSrc }}"></image>
@@ -2774,6 +2970,12 @@ export default {
 .cv2 {
   width: 448px;
   height: 204px;
+  margin: 4px 0;
+}
+
+.cv1 {
+  width: 448px;
+  height: 208px;
   margin: 4px 0;
 }
 
