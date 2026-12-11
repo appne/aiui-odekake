@@ -203,6 +203,41 @@ reloads the current mode).
   still held b21, and falsely reported "not imported"
   — the user's upload had in fact landed; a cloud-2
   read is decisive when the two disagree.
+  odk-b25 (2026-12-11, user request): combo PAGE 1 is
+  now a one-screen summary - header carries the build
+  number, zaisen single lines on top, then a summary
+  block (canvas cv1, 448x208) with the wide frame
+  downsampled on the left (288 px wide max; clouds
+  readable, baked text not - user-accepted from a
+  1x sample render before implementing) and the hourly
+  weather as two vertical columns on the right (now+6h,
+  today 18:00+6h; same /wx/hourly data as the strip).
+  No combo footer, radar header or hints on page 1;
+  pages 2-3 (full radar + strip) unchanged, tap stops
+  unchanged in shape (comboRadarTop now includes the
+  216 px block). The block's drawable height shrinks
+  with the zaisen line count (syncDisplay: _p1DrawH =
+  clamp(312-linesH, 120, 200)) so page 1 always fits
+  the 338 px view with train lines full-size (user
+  priority). Before the first real frame the small
+  radar area shows a loading note (the base-map PNG
+  cannot be decoded in-page); keep-frame interims keep
+  the previous small frame. p1Paint is signature-guarded
+  (drawH + wxAt + frame identity). Stub-sim 15 checks
+  pass. Studio: user import+upload (first cloud-2 check
+  read b24 before his upload landed - timing, not a
+  stale draft; recheck after reload matched all counts:
+  odk-b25 x8, p1Paint x8, cv1 x7, pinClock x10),
+  repackaged to Studio 1.1.14, package
+  39389b0b6c2647648ca84645f2aa0cae-1796958017235.aix
+  (125.10 KB); .aix index.ink BYTE-IDENTICAL to this
+  repo, base_wide byte-identical / base_home
+  pixel-identical. DEVICE-VERIFIED 2026-12-11 (user
+  screenshot): header build, small radar with readable
+  +10min tag, weather columns; slightly harder to read
+  on device than the sample but accepted - overview
+  matters most; may tune when the zaisen line count
+  grows ("zaisen ga semete kita toki").
   odk-b24 (2026-12-10, three user requests): (1) the
   zai-b45 port - the 10 s reload guard is gone and the
   failure retry now fires 2 s after the first failure,
